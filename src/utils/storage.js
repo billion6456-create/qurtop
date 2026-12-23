@@ -52,7 +52,7 @@ const ENV_SERVER_URL =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_SERVER_URL
     ? String(import.meta.env.VITE_SERVER_URL).trim().replace(/\/+$/, '')
     : '';
-export const DEFAULT_SERVER_URL = ENV_SERVER_URL || 'http://10.211.71.55:5173';
+export const DEFAULT_SERVER_URL = ENV_SERVER_URL || 'https://qurtop.onrender.com';
 export const SERVER_URL_KEY = 'qurtop_custom_server_url';
 
 // Server manzilini aniqlash (qo'lda kiritilgan, veb-brauzer yoki standart APK URL)

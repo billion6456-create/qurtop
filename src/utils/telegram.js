@@ -2,7 +2,21 @@
 export const TELEGRAM_BOT_TOKEN = '8963003455:AAHq1gW_8agH5jo68OlhgcbDmBJOnBoS-Rs';
 const TG_API_BASE = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}`;
 const TG_CHAT_IDS_KEY = 'qurtop_tg_chat_ids';
-const BOT_WEBHOOK_URL = 'http://localhost:8765/notify';
+const ENV_BOT_WEBHOOK_URL =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_BOT_WEBHOOK_URL
+    ? String(import.meta.env.VITE_BOT_WEBHOOK_URL).trim().replace(/\/+$/, '')
+    : '';
+
+function getLocalBotBaseUrl() {
+  if (ENV_BOT_WEBHOOK_URL) return ENV_BOT_WEBHOOK_URL;
+  if (typeof window === 'undefined') return '';
+  const isNativeCapacitor = Boolean(window.Capacitor?.isNativePlatform?.());
+  const isLocalBrowser =
+    !isNativeCapacitor &&
+    window.location.protocol === 'http:' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  return isLocalBrowser ? 'http://localhost:8765' : '';
+}
 
 function fmtMoney(val) {
   try {
@@ -34,20 +48,23 @@ export function saveChatIds(ids) {
 
 // Botga /start bosgan barcha chat_id larni avtomatik aniqlash
 export async function discoverTelegramChatIds() {
-  // 1. Avval lokal Python botdan chatId larni so'rash (409 conflict bo'lmasligi uchun)
-  try {
-    const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 1200);
-    const localRes = await fetch(BOT_WEBHOOK_URL, { signal: controller.signal });
-    clearTimeout(t);
-    if (localRes.ok) {
-      const localData = await localRes.json();
-      if (Array.isArray(localData?.chatIds) && localData.chatIds.length > 0) {
-        return saveChatIds([...getSavedChatIds(), ...localData.chatIds]);
+  // 1. Avval lokal Python botdan chatId larni so'rash (faqat lokal dev muhitda)
+  const botBaseUrl = getLocalBotBaseUrl();
+  if (botBaseUrl) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 1200);
+      const localRes = await fetch(`${botBaseUrl}/notify`, { signal: controller.signal });
+      clearTimeout(t);
+      if (localRes.ok) {
+        const localData = await localRes.json();
+        if (Array.isArray(localData?.chatIds) && localData.chatIds.length > 0) {
+          return saveChatIds([...getSavedChatIds(), ...localData.chatIds]);
+        }
       }
+    } catch {
+      // Lokal bot ishlamayotgan bo'lsa TG API dan tekshiramiz
     }
-  } catch {
-    // Lokal bot ishlamayotgan bo'lsa TG API dan tekshiramiz
   }
 
   // 2. Agar lokal bot o'chiq bo'lsa TG API getUpdates dan olish
@@ -176,23 +193,26 @@ export async function sendOrderToTelegram(order, explicitRole = '') {
     createdByRole: order.createdByRole || explicitRole || 'client',
   };
 
-  // 1. Agar mahalliy Python bot ishlab turgan bo'lsa unga yuborish
-  try {
-    const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 1800);
-    const res = await fetch(BOT_WEBHOOK_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order: enrichedOrder }),
-      signal: controller.signal,
-    });
-    clearTimeout(t);
-    if (res.ok) {
-      const json = await res.json();
-      if (json?.ok) return true;
+  // 1. Agar mahalliy Python bot ishlab turgan bo'lsa unga yuborish (faqat lokal dev muhitda)
+  const botBaseUrl = getLocalBotBaseUrl();
+  if (botBaseUrl) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 1800);
+      const res = await fetch(`${botBaseUrl}/notify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order: enrichedOrder }),
+        signal: controller.signal,
+      });
+      clearTimeout(t);
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.ok) return true;
+      }
+    } catch {
+      // Python bot o'chiq yoki APK dan kirilmoqda — to'g'ridan-to'g'ri TG API ga o'tamiz
     }
-  } catch {
-    // Python bot o'chiq yoki APK dan kirilmoqda — to'g'ridan-to'g'ri TG API ga o'tamiz
   }
 
   // 2. To'g'ridan-to'g'ri Telegram Bot API orqali yuborish
@@ -220,10 +240,12 @@ export async function sendContactMessageToTelegram({ name, phone, message }) {
 
 // Sayt/APK dagi barcha ma'lumotlarni bot bazasiga sinxronlash
 export async function syncDataToBot(payload) {
+  const botBaseUrl = getLocalBotBaseUrl();
+  if (!botBaseUrl) return;
   try {
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), 1500);
-    await fetch('http://localhost:8765/sync', {
+    await fetch(`${botBaseUrl}/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

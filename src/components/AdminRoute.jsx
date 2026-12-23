@@ -65,7 +65,7 @@ function ServerSettingsModal({ onClose }) {
 
         <div style={{ background: '#020617', border: '1px solid #1e293b', borderRadius: '10px', padding: '12px', fontSize: '12px', color: '#94a3b8', lineHeight: '1.7' }}>
           <div style={{ color: '#fbbf24', fontWeight: '800', marginBottom: '6px' }}>📡 Qanday ishlaydi?</div>
-          Sayt va APK bitta markaziy serverga (<strong style={{ color: '#10b981' }}>https://sizning-sayt.onrender.com</strong> yoki <strong style={{ color: '#38bdf8' }}>http://[IP]:3000</strong>) ulanadi.<br/>
+          Sayt va APK bitta markaziy serverga (<strong style={{ color: '#10b981' }}>https://qurtop.onrender.com</strong> yoki <strong style={{ color: '#38bdf8' }}>http://[IP]:3000</strong>) ulanadi.<br/>
           Admin saytdan yoki APK dan kirib ma'lumot o'zgartirsa, ikkala tomonda ham darhol yangilanadi.
         </div>
 

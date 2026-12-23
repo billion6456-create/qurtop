@@ -77,14 +77,42 @@ function writeDbAtomic(nextData) {
   fs.renameSync(tmpFile, DB_FILE);
 }
 
-function setCorsHeaders(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+const ALLOWED_ORIGINS = new Set([
+  'https://qurtop.onrender.com',
+  'capacitor://localhost',
+  'ionic://localhost',
+  'http://localhost',
+  'https://localhost',
+  'http://localhost:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:5173',
+]);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  return (
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
+    /^https:\/\/[a-z0-9-]+\.onrender\.com$/i.test(origin)
+  );
 }
 
-function sendJson(res, statusCode, payload) {
-  setCorsHeaders(res);
+function setCorsHeaders(req, res) {
+  const origin = req?.headers?.origin;
+  if (origin && isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Cache-Control, Last-Event-ID');
+}
+
+function sendJson(req, res, statusCode, payload) {
+  setCorsHeaders(req, res);
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -146,7 +174,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = decodeURIComponent(urlObj.pathname);
 
   if (req.method === 'OPTIONS') {
-    setCorsHeaders(res);
+    setCorsHeaders(req, res);
     res.statusCode = 204;
     res.end();
     return;
@@ -155,7 +183,7 @@ const server = http.createServer(async (req, res) => {
   // 1. Healthcheck
   if (pathname === '/api/health' && req.method === 'GET') {
     const db = readDb();
-    sendJson(res, 200, {
+    sendJson(req, res, 200, {
       ok: true,
       updatedAt: db.updatedAt,
       counts: {
@@ -170,11 +198,12 @@ const server = http.createServer(async (req, res) => {
 
   // 2. Real-time Server-Sent Events (Sayt <-> APK jonli sinxronizatsiya)
   if (pathname === '/api/events' && req.method === 'GET') {
-    setCorsHeaders(res);
+    setCorsHeaders(req, res);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
 
     const db = readDb();
@@ -200,7 +229,7 @@ const server = http.createServer(async (req, res) => {
   // 3. Markaziy baza GET / POST
   if (pathname === '/api/sync-all') {
     if (req.method === 'GET') {
-      sendJson(res, 200, readDb());
+      sendJson(req, res, 200, readDb());
       return;
     }
 
@@ -248,15 +277,15 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        sendJson(res, 200, { ok: true, updatedAt: result.updatedAt });
+        sendJson(req, res, 200, { ok: true, updatedAt: result.updatedAt });
       } catch (err) {
         console.error('POST /api/sync-all xatosi:', err.message);
-        sendJson(res, 400, { ok: false, error: err.message });
+        sendJson(req, res, 400, { ok: false, error: err.message });
       }
       return;
     }
 
-    sendJson(res, 405, { ok: false, error: 'Method Not Allowed' });
+    sendJson(req, res, 405, { ok: false, error: 'Method Not Allowed' });
     return;
   }
 
