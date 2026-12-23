@@ -1,0 +1,621 @@
+import React, { useState, useMemo } from 'react';
+import { IconClose, IconPhone, IconMapPin, IconPlus, IconTrash } from './Icons';
+import LocationPicker from './LocationPicker';
+import { formatMoney } from '../utils/storage';
+import { INITIAL_PRODUCTS } from '../data/qurtData';
+
+export default function CreateOrderModal({
+  isOpen,
+  onClose,
+  products = [],
+  workers = [],
+  currentRole = 'admin',
+  currentUser = null,
+  onCreateOrder
+}) {
+  const productList = (products && products.length > 0) ? products : INITIAL_PRODUCTS;
+  const [shopName, setShopName] = useState('');
+  const [contactPerson, setContactPerson] = useState('');
+  const [phone, setPhone] = useState('+998 ');
+  const [address, setAddress] = useState('');
+  const [location, setLocation] = useState(null);
+  const [notes, setNotes] = useState('');
+  const [paymentChoice, setPaymentChoice] = useState('tolandi'); // 'tolandi' | '50_50' | 'qarz'
+  const [assignedWorker, setAssignedWorker] = useState(
+    currentRole === 'worker' && currentUser ? (currentUser.name || '') : ''
+  );
+
+  // Tanlangan tovarlar: [{ productId, unit, quantity, price, name, img }]
+  const [selectedItems, setSelectedItems] = useState([]);
+  const [error, setError] = useState('');
+
+  if (!isOpen) return null;
+
+  // Mahsulot qo'shish
+  const handleAddItem = (product, pkg) => {
+    const unitType = pkg.type || pkg.unit || 'dona';
+    const unitPrice = Number(pkg.price) || 0;
+    const unitLabel = pkg.label || unitType;
+
+    const existingIndex = selectedItems.findIndex(
+      item => item.productId === product.id && item.unit === unitType
+    );
+
+    if (existingIndex >= 0) {
+      const updated = [...selectedItems];
+      updated[existingIndex].quantity += 1;
+      setSelectedItems(updated);
+    } else {
+      setSelectedItems([
+        ...selectedItems,
+        {
+          productId: product.id,
+          name: product.name,
+          unit: unitType,
+          unitLabel: unitLabel,
+          price: unitPrice,
+          quantity: 1,
+          img: product.image
+        }
+      ]);
+    }
+  };
+
+  // Miqdorni o'zgartirish
+  const handleUpdateQty = (index, delta) => {
+    const updated = [...selectedItems];
+    const newQty = updated[index].quantity + delta;
+    if (newQty <= 0) {
+      updated.splice(index, 1);
+    } else {
+      updated[index].quantity = newQty;
+    }
+    setSelectedItems(updated);
+  };
+
+  const handleRemoveItem = (index) => {
+    const updated = [...selectedItems];
+    updated.splice(index, 1);
+    setSelectedItems(updated);
+  };
+
+  // Jami summani hisoblash
+  const totalSum = selectedItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+  // Buyurtmani saqlash
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setError('');
+
+    // Admin yoki Diller o'ziga-o'zi buyurtma bera olmasligi tekshiruvi:
+    const cleanOrderPhone = phone.replace(/\D/g, '');
+    const cleanUserPhone = (currentUser?.phone || '').replace(/\D/g, '');
+    const userDisplayName = (currentUser?.name || '').toLowerCase().trim();
+    const inputContact = contactPerson.toLowerCase().trim();
+    const inputShop = shopName.toLowerCase().trim();
+
+    if (cleanUserPhone && cleanOrderPhone && cleanOrderPhone === cleanUserPhone) {
+      setError("❌ Admin va Diller o'ziga-o'zi buyurtma bera olmaydi! Mijoz (do'kon) telefon raqamini kiriting.");
+      return;
+    }
+
+    if (userDisplayName && (inputContact === userDisplayName || inputShop === userDisplayName)) {
+      setError("❌ Admin va Diller o'z nomiga buyurtma bera olmaydi! Xaridor do'kon ma'lumotlarini kiriting.");
+      return;
+    }
+
+    if (inputShop === 'admin' || inputShop === 'diller' || inputShop === 'ishchi') {
+      setError("❌ O'zingiz uchun buyurtma bera olmaysiz! Haqiqiy mijoz do'kon nomini kiriting.");
+      return;
+    }
+
+    if (!shopName.trim()) {
+      setError("Do'kon yoki savdo nuqtasi nomini kiriting!");
+      return;
+    }
+    if (phone.trim().length < 9) {
+      setError("Telefon raqamni to'liq kiriting!");
+      return;
+    }
+    if (selectedItems.length === 0) {
+      setError("Hech bo'lmaganda 1 ta qurt mahsulotini qo'shing!");
+      return;
+    }
+
+    const orderId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    // To'lov hisoblari
+    let paidAmount = 0;
+    let debtAmount = 0;
+    let paymentStatus = 'tolandi';
+
+    if (paymentChoice === 'tolandi') {
+      paidAmount = totalSum;
+      debtAmount = 0;
+      paymentStatus = 'tolandi';
+    } else if (paymentChoice === '50_50') {
+      paidAmount = Math.round(totalSum / 2);
+      debtAmount = totalSum - paidAmount;
+      paymentStatus = 'qarz';
+    } else if (paymentChoice === 'qarz') {
+      paidAmount = 0;
+      debtAmount = totalSum;
+      paymentStatus = 'qarz';
+    }
+
+    // summaryText yasash
+    const summaryParts = [];
+    selectedItems.forEach(i => {
+      summaryParts.push(`${i.quantity} ${i.unit}`);
+    });
+    const summaryText = summaryParts.join(', ') || 'Buyurtma';
+
+    const newOrder = {
+      id: orderId,
+      shopName: shopName.trim(),
+      contactPerson: contactPerson.trim() || shopName.trim(),
+      phone: phone.trim(),
+      address: address.trim() || (location?.addressText ? location.addressText : "Do'konga yetkazish"),
+      location: location || {
+        lat: 41.31108,
+        lng: 69.24056,
+        source: "Qo'lda kiritilgan"
+      },
+      notes: notes.trim(),
+      items: selectedItems.map(item => ({
+        name: item.name,
+        unit: item.unit,
+        price: item.price,
+        quantity: item.quantity,
+        sum: item.price * item.quantity
+      })),
+      totalSum: totalSum,
+      paidAmount: paidAmount,
+      debtAmount: debtAmount,
+      paymentStatus: paymentStatus,
+      paymentMethod: 'naqd',
+      status: 'yangi',
+      assignedWorker: assignedWorker || (currentRole === 'worker' && currentUser ? currentUser.name : ''),
+      createdAt: new Date().toISOString(),
+      summaryText: summaryText,
+      source: currentRole === 'worker' ? 'ishchi_urgan' : 'admin_urgan'
+    };
+
+    onCreateOrder(newOrder);
+    onClose();
+  };
+
+  return (
+    <div style={{
+      position: 'fixed',
+      inset: 0,
+      background: 'rgba(2, 6, 23, 0.92)',
+      backdropFilter: 'blur(8px)',
+      zIndex: 999999,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '14px',
+      overflowY: 'auto'
+    }}>
+      <div style={{
+        background: '#0f172a',
+        border: '1px solid #334155',
+        borderRadius: '20px',
+        width: '100%',
+        maxWidth: '780px',
+        maxHeight: '94vh',
+        display: 'flex',
+        flexDirection: 'column',
+        boxShadow: '0 25px 60px rgba(0,0,0,0.85)',
+        color: '#f8fafc',
+        overflow: 'hidden'
+      }}>
+        {/* Header */}
+        <div style={{
+          padding: '16px 22px',
+          borderBottom: '1px solid #1e293b',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          background: '#090d16'
+        }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span>✍️</span> Yangi Zakaz Urib Ketish
+            </h3>
+            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+              {currentRole === 'worker' ? `Diller / Ishchi paneli (${currentUser?.name || 'Xodim'})` : "Boshqaruvchi Admin Zakaz Yaratish"}
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            style={{
+              background: '#1e293b', border: '1px solid #334155', borderRadius: '8px',
+              color: '#f8fafc', cursor: 'pointer', padding: '6px 12px',
+              fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px'
+            }}
+          >
+            <IconClose size={16} /> Yopish
+          </button>
+        </div>
+
+        {/* Content form */}
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflowY: 'auto', padding: '18px 22px', gap: '16px' }}>
+          
+          {/* Eslatma: Admin va Diller o'ziga zakaz bera olmaydi */}
+          <div style={{
+            background: 'rgba(245, 158, 11, 0.12)',
+            border: '1px solid #f59e0b80',
+            borderRadius: '10px',
+            padding: '10px 14px',
+            fontSize: '12px',
+            color: '#fde68a',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}>
+            <span>⚠️</span>
+            <span><strong>Eslatma:</strong> Admin va Diller faqat mijoz do'konlariga zakaz urib ketishi mumkin. O'zingiz uchun buyurtma berish taqiqlangan!</span>
+          </div>
+
+          {error && (
+            <div style={{ background: '#450a0a', color: '#fca5a5', padding: '12px 16px', borderRadius: '10px', fontSize: '13px', fontWeight: '700', border: '1.5px solid #ef4444' }}>
+              ⚠️ {error}
+            </div>
+          )}
+
+          {/* Do'kon va Mijoz ma'lumotlari */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+            <div>
+              <label style={labelStyle}>Do'kon / Savdo Nuqtasi Nomi *</label>
+              <input
+                type="text"
+                required
+                placeholder="Masalan: Baraka Oziq-Ovqat"
+                value={shopName}
+                onChange={e => setShopName(e.target.value)}
+                style={inputStyle}
+                autoFocus
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>Mijoz / Do'konchi Ismi</label>
+              <input
+                type="text"
+                placeholder="Masalan: Jamshid aka"
+                value={contactPerson}
+                onChange={e => setContactPerson(e.target.value)}
+                style={inputStyle}
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>Mijoz Telefon Raqami *</label>
+              <input
+                type="tel"
+                required
+                placeholder="+998 90 123 45 67"
+                value={phone}
+                onChange={e => setPhone(e.target.value)}
+                style={inputStyle}
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>Yetkazish Manzili (Mo'ljal)</label>
+              <input
+                type="text"
+                placeholder="Masalan: Chilonzor 9-mavze, 12-dom"
+                value={address}
+                onChange={e => setAddress(e.target.value)}
+                style={inputStyle}
+              />
+            </div>
+          </div>
+
+          {/* Jonli GPS Joylashuv Aniqlash */}
+          <LocationPicker
+            location={location}
+            onLocationChange={(loc) => {
+              setLocation(loc);
+              if (loc.addressText && (!address || address.length < 5)) {
+                setAddress(loc.addressText);
+              }
+            }}
+            onAddressFound={(addr) => {
+              if (!address || address.length < 5) {
+                setAddress(addr);
+              }
+            }}
+          />
+
+          {/* Mahsulot tanlash bo'limi */}
+          <div style={{ background: '#020617', border: '1px solid #1e293b', borderRadius: '14px', padding: '14px' }}>
+            <div style={{ fontSize: '13px', fontWeight: '800', color: '#f8fafc', marginBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>🧀 Qurt Mahsulotlarini Tanlang ({productList.length} xil):</span>
+              <span style={{ color: '#38bdf8', fontSize: '11px', fontWeight: '600' }}>Variantni bosing ➕</span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px', maxHeight: '240px', overflowY: 'auto', paddingRight: '4px' }}>
+              {productList.map(prod => {
+                const options = prod.packageOptions || prod.packages || [];
+                return (
+                  <div key={prod.id} style={{ background: '#0f172a', border: '1.5px solid #334155', borderRadius: '12px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ fontSize: '13px', fontWeight: '800', color: '#f8fafc', lineHeight: '1.3' }}>
+                      {prod.name}
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {options.length === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => handleAddItem(prod, { type: 'dona', label: 'Dona', price: prod.price || 50000 })}
+                          style={{
+                            background: '#1e3a5f',
+                            color: '#38bdf8',
+                            border: '1px solid #38bdf880',
+                            borderRadius: '8px',
+                            padding: '8px 10px',
+                            fontSize: '12px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center'
+                          }}
+                        >
+                          <span>➕ Qo'shish</span>
+                          <span style={{ color: '#fbbf24' }}>{formatMoney(prod.price || 50000)}</span>
+                        </button>
+                      ) : (
+                        options.map(pkg => (
+                          <button
+                            key={pkg.type || pkg.unit}
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleAddItem(prod, pkg);
+                            }}
+                            style={{
+                              background: '#1e293b',
+                              color: '#38bdf8',
+                              border: '1.5px solid #38bdf860',
+                              borderRadius: '8px',
+                              padding: '8px 10px',
+                              fontSize: '12px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              transition: 'all 0.15s',
+                              userSelect: 'none'
+                            }}
+                            onMouseEnter={e => { e.currentTarget.style.background = '#2563eb'; e.currentTarget.style.color = '#fff'; }}
+                            onMouseLeave={e => { e.currentTarget.style.background = '#1e293b'; e.currentTarget.style.color = '#38bdf8'; }}
+                          >
+                            <span>
+                              {pkg.type === 'karopka' ? '📦 Karopka' : pkg.type === 'pachka' ? '🛍️ Pachka' : pkg.type === 'kg' ? '⚖️ Kg' : (pkg.label || pkg.type)}
+                            </span>
+                            <span style={{ color: '#fbbf24', fontWeight: '800' }}>{formatMoney(pkg.price)}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Tanlangan tovarlar savatchasi */}
+          <div style={{ background: '#020617', border: '1px solid #1e293b', borderRadius: '14px', padding: '14px' }}>
+            <div style={{ fontSize: '13px', fontWeight: '800', color: '#fbbf24', marginBottom: '8px' }}>
+              🛒 Tanlangan Tovar Ro'yxati ({selectedItems.length} xil):
+            </div>
+
+            {selectedItems.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '16px', color: '#64748b', fontSize: '12px' }}>
+                Hali tovar tanlanmadi. Yuqoridagi qurtlardan birini qo'shing.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '160px', overflowY: 'auto' }}>
+                {selectedItems.map((item, idx) => (
+                  <div key={idx} style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    background: '#0f172a',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #1e293b'
+                  }}>
+                    <div style={{ flex: 1 }}>
+                      <span style={{ fontWeight: '700', fontSize: '13px', color: '#f8fafc' }}>{item.name}</span>
+                      <span style={{ fontSize: '11px', color: '#38bdf8', marginLeft: '6px' }}>({item.unit})</span>
+                      <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                        {formatMoney(item.price)} × {item.quantity} = <strong style={{ color: '#fbbf24' }}>{formatMoney(item.price * item.quantity)}</strong>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateQty(idx, -1)}
+                        style={qtyBtnStyle}
+                      >-</button>
+                      <span style={{ fontWeight: '800', fontSize: '13px', minWidth: '22px', textAlign: 'center' }}>
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateQty(idx, 1)}
+                        style={qtyBtnStyle}
+                      >+</button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(idx)}
+                        style={{ ...qtyBtnStyle, background: '#450a0a', color: '#fca5a5', marginLeft: '4px' }}
+                      >
+                        <IconTrash size={12} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Jami hisob */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #1e293b' }}>
+              <span style={{ fontSize: '14px', fontWeight: '700', color: '#94a3b8' }}>Jami Zakaz Summasi:</span>
+              <span style={{ fontSize: '20px', fontWeight: '900', color: '#34d399' }}>{formatMoney(totalSum)}</span>
+            </div>
+          </div>
+
+          {/* To'lov usuli: 100% To'langan / 50% To'langan / 100% Qarz */}
+          <div>
+            <label style={labelStyle}>To'lov Holati (Urib ketayotganda tanlang):</label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => setPaymentChoice('tolandi')}
+                style={{
+                  padding: '10px 8px',
+                  borderRadius: '10px',
+                  border: paymentChoice === 'tolandi' ? '2px solid #10b981' : '1px solid #334155',
+                  background: paymentChoice === 'tolandi' ? '#064e3b' : '#0f172a',
+                  color: paymentChoice === 'tolandi' ? '#a7f3d0' : '#94a3b8',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer'
+                }}
+              >
+                ✅ 100% To'langan
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPaymentChoice('50_50')}
+                style={{
+                  padding: '10px 8px',
+                  borderRadius: '10px',
+                  border: paymentChoice === '50_50' ? '2px solid #f59e0b' : '1px solid #334155',
+                  background: paymentChoice === '50_50' ? '#78350f' : '#0f172a',
+                  color: paymentChoice === '50_50' ? '#fde68a' : '#94a3b8',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer'
+                }}
+              >
+                ⚖️ 50% To'lov / 50% Qarz
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPaymentChoice('qarz')}
+                style={{
+                  padding: '10px 8px',
+                  borderRadius: '10px',
+                  border: paymentChoice === 'qarz' ? '2px solid #ef4444' : '1px solid #334155',
+                  background: paymentChoice === 'qarz' ? '#450a0a' : '#0f172a',
+                  color: paymentChoice === 'qarz' ? '#fca5a5' : '#94a3b8',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer'
+                }}
+              >
+                ⏳ 100% Nasiya (Qarz)
+              </button>
+            </div>
+          </div>
+
+          {/* Diller biriktirish (Admin uchun) */}
+          {currentRole === 'admin' && workers.length > 0 && (
+            <div>
+              <label style={labelStyle}>Yetkazuvchi Kuryer / Diller Biriktirish:</label>
+              <select
+                value={assignedWorker}
+                onChange={e => setAssignedWorker(e.target.value)}
+                style={inputStyle}
+              >
+                <option value="">-- Diller biriktirilmagan --</option>
+                {workers.map(w => (
+                  <option key={w.id} value={w.name}>{w.name} ({w.role})</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Izoh */}
+          <div>
+            <label style={labelStyle}>Qo'shimcha Izoh (ixtiyoriy)</label>
+            <input
+              type="text"
+              placeholder="Masalan: Tezroq yetkazilsin, do'kon soat 19:00 gacha ochiq"
+              value={notes}
+              onChange={e => setNotes(e.target.value)}
+              style={inputStyle}
+            />
+          </div>
+
+          {/* Tasdiqlash tugmasi */}
+          <button
+            type="submit"
+            style={{
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '12px',
+              padding: '14px',
+              fontSize: '15px',
+              fontWeight: '800',
+              cursor: 'pointer',
+              boxShadow: '0 8px 24px rgba(16, 185, 129, 0.4)',
+              marginTop: '4px'
+            }}
+          >
+            🚀 Zakazni Rasmiylashtirish va Bazaga Kiritish
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+const labelStyle = {
+  display: 'block',
+  fontSize: '12px',
+  color: '#94a3b8',
+  fontWeight: '700',
+  marginBottom: '5px'
+};
+
+const inputStyle = {
+  width: '100%',
+  padding: '10px 12px',
+  background: '#020617',
+  border: '1px solid #334155',
+  borderRadius: '10px',
+  color: '#f8fafc',
+  fontSize: '13px',
+  outline: 'none',
+  boxSizing: 'border-box'
+};
+
+const qtyBtnStyle = {
+  background: '#1e293b',
+  color: '#f8fafc',
+  border: '1px solid #334155',
+  borderRadius: '6px',
+  width: '28px',
+  height: '28px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  cursor: 'pointer',
+  fontWeight: '800',
+  fontSize: '14px'
+};

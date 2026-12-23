@@ -1,0 +1,25 @@
+{
+  "name": "QURTOP Ulgurji Savdo",
+  "short_name": "QURTOP",
+  "description": "O'zbekistonda birinchi raqamli qurt ishlab chiqaruvchi va dillerlik platformasi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#0f172a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "https://api.dicebear.com/7.x/bottts/svg?seed=qurtop_app",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://api.dicebear.com/7.x/bottts/svg?seed=qurtop_app",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+

@@ -1,0 +1,15 @@
+{
+  "appId": "uz.qurtop.app",
+  "appName": "Zo'r Qurtop",
+  "webDir": "dist",
+  "android": {
+    "adjustMarginsForEdgeToEdge": true
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "none",
+      "style": "dark",
+      "resizeOnFullScreen": true
+    }
+  }
+}

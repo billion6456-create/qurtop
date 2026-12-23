@@ -1,0 +1,19 @@
+{
+  "name": "qurtop-backend",
+  "version": "1.0.0",
+  "description": "QURTOP Dillerlik va Buyurtmalar Platformasi Backend API Serveri",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": ["qurtop", "backend", "express", "api", "orders", "b2b"],
+  "author": "QURTOP Team",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}
+
