@@ -892,16 +892,16 @@ export default function AdminPanel({
       const isOlderThanWeek = orderAge > ONE_WEEK_MS;
 
       // 1 hafta mantiqi:
-      // 'all' (standart): 1 hafta ichidagi yangi buyurtmalar
-      // 'tarix': 1 haftadan oshgan arxiv buyurtmalar
-      // 'all_with_history': barcha buyurtmalar
+      // 'all' (standart): 1 hafta ichidagi faol buyurtmalar (bekor qilinganlar alohida bo'limda)
+      // 'tarix': 1 haftadan oshgan arxiv buyurtmalar (bekor qilinganlardan tashqari)
+      // 'all_with_history': barcha faol buyurtmalar
       let matchPeriod = true;
       if (statusFilter === 'all') {
-        matchPeriod = isWithinWeek;
+        matchPeriod = isWithinWeek && o.status !== 'bekor_qilindi';
       } else if (statusFilter === 'tarix') {
-        matchPeriod = isOlderThanWeek;
+        matchPeriod = isOlderThanWeek && o.status !== 'bekor_qilindi';
       } else if (statusFilter === 'all_with_history') {
-        matchPeriod = true;
+        matchPeriod = o.status !== 'bekor_qilindi';
       }
 
       const matchStatus =
@@ -909,7 +909,7 @@ export default function AdminPanel({
         statusFilter === 'tarix' ||
         statusFilter === 'all_with_history' ||
         o.status === statusFilter ||
-        (statusFilter === 'qarz' && (o.paymentStatus === 'qarz' || (o.debtAmount && o.debtAmount > 0)));
+        (statusFilter === 'qarz' && o.status !== 'bekor_qilindi' && (o.paymentStatus === 'qarz' || (o.debtAmount && o.debtAmount > 0)));
 
       const matchSearch = !q ||
         o.shopName?.toLowerCase().includes(q) ||
@@ -923,11 +923,13 @@ export default function AdminPanel({
 
   const selectedOrder = orders.find(o => o.id === selectedId) || null;
 
-  const newCount = orders.filter(o => o.status === 'yangi').length;
-  const deliveredCount = orders.filter(o => o.status === 'yetkazildi').length;
-  const historyOrdersCount = orders.filter(o => (now - new Date(o.createdAt).getTime()) > ONE_WEEK_MS).length;
-  const debtOrdersCount = orders.filter(o => o.paymentStatus === 'qarz' || (o.debtAmount && o.debtAmount > 0)).length;
-  const totalRevenue = orders.reduce((a, o) => o.status !== 'bekor_qilindi' ? a + Number(o.totalSum || 0) : a, 0);
+  const activeOrders = orders.filter(o => o.status !== 'bekor_qilindi');
+  const cancelledCount = orders.filter(o => o.status === 'bekor_qilindi').length;
+  const newCount = activeOrders.filter(o => o.status === 'yangi').length;
+  const deliveredCount = activeOrders.filter(o => o.status === 'yetkazildi').length;
+  const historyOrdersCount = activeOrders.filter(o => (now - new Date(o.createdAt).getTime()) > ONE_WEEK_MS).length;
+  const debtOrdersCount = activeOrders.filter(o => o.paymentStatus === 'qarz' || (o.debtAmount && o.debtAmount > 0)).length;
+  const totalRevenue = activeOrders.reduce((a, o) => a + Number(o.totalSum || 0), 0);
 
   // Barcha mijozlarning jami qarzi (Nasiya summasi)
   const totalDebtAllOrders = useMemo(() => {
@@ -945,16 +947,27 @@ export default function AdminPanel({
       background: '#020617', color: '#f1f5f9', overflow: 'hidden'
     }}>
       {/* ── Top stat bar ── */}
-      <div style={{
-        display: 'flex', gap: '12px', padding: '12px 16px',
+      <div className="admin-stat-bar" style={{
+        display: 'flex', gap: '12px', padding: '10px 16px',
         borderBottom: '1px solid #1e293b', flexWrap: 'wrap',
         alignItems: 'center', justifyContent: 'space-between',
         background: '#0f172a'
       }}>
-        <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-          <StatPill label="Jami Zakazlar" value={`${orders.length} ta`} color="#94a3b8" />
+        <div className="admin-stat-pills" style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+          <StatPill label="Faol Zakazlar" value={`${activeOrders.length} ta`} color="#94a3b8" />
           <StatPill label="Yangi" value={`${newCount} ta`} color="#f59e0b" />
           <StatPill label="Yetkazilgan" value={`${deliveredCount} ta`} color="#10b981" />
+          <div
+            onClick={() => setStatusFilter(statusFilter === 'bekor_qilindi' ? 'all' : 'bekor_qilindi')}
+            style={{ cursor: 'pointer' }}
+            title="Bekor qilingan buyurtmalarni alohida ko'rish (daromadga kirmaydi)"
+          >
+            <StatPill
+              label="❌ Bekor qilingan"
+              value={`${cancelledCount} ta`}
+              color="#ef4444"
+            />
+          </div>
           <div
             onClick={() => setStatusFilter(statusFilter === 'tarix' ? 'all' : 'tarix')}
             style={{ cursor: 'pointer' }}
@@ -979,10 +992,11 @@ export default function AdminPanel({
           </div>
           <StatPill label="Jami Savdo" value={formatMoney(totalRevenue)} color="#34d399" />
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="admin-stat-actions" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           {onCreateOrderClick && (
             <button
               type="button"
+              className="admin-panel-create-btn"
               onClick={onCreateOrderClick}
               style={{
                 background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
@@ -1004,12 +1018,13 @@ export default function AdminPanel({
           )}
 
           <button
+            className="admin-sound-btn"
             onClick={() => { setSoundEnabled(s => !s); if (!soundEnabled) playOrderAlertSound(); }}
             style={{
               background: soundEnabled ? '#164e63' : '#1e293b',
               color: soundEnabled ? '#22d3ee' : '#64748b',
-              border: 'none', borderRadius: '8px', padding: '7px 12px',
-              cursor: 'pointer', fontSize: '12px', fontWeight: '600'
+              border: 'none', borderRadius: '8px', padding: '6px 10px',
+              cursor: 'pointer', fontSize: '11px', fontWeight: '600'
             }}
           >
             {soundEnabled ? '🔔 Ovoz: ON' : '🔕 Ovoz: OFF'}

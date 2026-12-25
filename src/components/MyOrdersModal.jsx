@@ -21,6 +21,13 @@ export default function MyOrdersModal({ isOpen, onClose, orders = [], onConfirmR
     }
   }, [isOpen]);
 
+  const handleClose = () => {
+    setCancellingOrderId(null);
+    setCancelReasonInput('');
+    setCancelError('');
+    if (onClose) onClose();
+  };
+
   if (!isOpen) return null;
 
   const now = Date.now();
@@ -67,7 +74,7 @@ export default function MyOrdersModal({ isOpen, onClose, orders = [], onConfirmR
         overflowY: 'auto',
         WebkitOverflowScrolling: 'touch'
       }}
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div style={{
         background: '#0f172a',
@@ -107,7 +114,7 @@ export default function MyOrdersModal({ isOpen, onClose, orders = [], onConfirmR
             </span>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
           >
             <IconClose size={22} />
@@ -315,34 +322,43 @@ export default function MyOrdersModal({ isOpen, onClose, orders = [], onConfirmR
 
                   {/* 📝 Bekor qilish sababini yozish formasi */}
                   {isCancelling && (
-                    <div style={{
-                      background: '#1c0606',
-                      border: '1.5px solid #ef4444',
-                      borderRadius: '12px',
-                      padding: '12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px'
-                    }}>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleConfirmCancel(order.id);
+                      }}
+                      style={{
+                        background: '#1c0606',
+                        border: '1.5px solid #ef4444',
+                        borderRadius: '12px',
+                        padding: '12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px'
+                      }}
+                    >
                       <div style={{ fontSize: '13px', fontWeight: '800', color: '#fca5a5' }}>
                         ✍️ Bekor qilish sababini yozing:
                       </div>
                       {cancelError && (
-                        <div style={{ fontSize: '11px', color: '#f87171' }}>⚠️ {cancelError}</div>
+                        <div style={{ fontSize: '12px', color: '#fca5a5', fontWeight: '700' }}>⚠️ {cancelError}</div>
                       )}
                       <input
                         type="text"
                         placeholder="Masalan: Boshqa do'kondan oldim / Narxi to'g'ri kelmadi..."
                         value={cancelReasonInput}
-                        onChange={e => setCancelReasonInput(e.target.value)}
+                        onChange={e => {
+                          setCancelReasonInput(e.target.value);
+                          if (cancelError) setCancelError('');
+                        }}
                         style={{
                           width: '100%',
-                          padding: '8px 12px',
+                          padding: '10px 12px',
                           background: '#020617',
                           border: '1px solid #ef444480',
                           borderRadius: '8px',
                           color: '#fff',
-                          fontSize: '13px',
+                          fontSize: '16px',
                           outline: 'none',
                           boxSizing: 'border-box'
                         }}
@@ -351,37 +367,42 @@ export default function MyOrdersModal({ isOpen, onClose, orders = [], onConfirmR
                       <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '4px' }}>
                         <button
                           type="button"
-                          onClick={() => setCancellingOrderId(null)}
+                          onClick={() => {
+                            setCancellingOrderId(null);
+                            setCancelReasonInput('');
+                            setCancelError('');
+                          }}
                           style={{
                             background: '#1e293b',
                             color: '#94a3b8',
                             border: 'none',
                             borderRadius: '8px',
-                            padding: '6px 12px',
-                            fontSize: '12px',
+                            padding: '8px 14px',
+                            fontSize: '13px',
+                            fontWeight: '600',
                             cursor: 'pointer'
                           }}
                         >
                           Ortga
                         </button>
                         <button
-                          type="button"
-                          onClick={() => handleConfirmCancel(order.id)}
+                          type="submit"
                           style={{
-                            background: '#ef4444',
+                            background: cancelReasonInput.trim() ? '#ef4444' : '#7f1d1d',
                             color: '#fff',
                             border: 'none',
                             borderRadius: '8px',
-                            padding: '6px 14px',
-                            fontSize: '12px',
+                            padding: '8px 16px',
+                            fontSize: '13px',
                             fontWeight: '800',
-                            cursor: 'pointer'
+                            cursor: 'pointer',
+                            opacity: cancelReasonInput.trim() ? 1 : 0.75
                           }}
                         >
                           ❌ Bekor Qilishni Tasdiqlash
                         </button>
                       </div>
-                    </div>
+                    </form>
                   )}
 
                   {/* Amallar: Faqat Bekor qilish */}

@@ -20,7 +20,7 @@ import {
   formatMoney, formatTimeAgo
 } from './utils/storage';
 import { IconShoppingBag, IconClose, IconPhone } from './components/Icons';
-import { sendOrderToTelegram, sendContactMessageToTelegram, syncDataToBot } from './utils/telegram';
+import { sendOrderToTelegram, sendContactMessageToTelegram, syncDataToBot, sendOrderCancelledToTelegram } from './utils/telegram';
 import './index.css';
 
 // ─── BIZ HAQIMIZDA sahifasi ──────────────────
@@ -28,7 +28,7 @@ function HaqimizPage({ workers = [], orders = [] }) {
   const [activeModal, setActiveModal] = useState(null); // 'workers' | 'regions' | null
 
   const totalWorkersCount = workers.length;
-  const totalOrdersCount = orders.length;
+  const totalOrdersCount = orders.filter(o => o.status !== 'bekor_qilindi').length;
 
   // Buyurtmalar soni oshgan sari dinamik ko'rsatish:
   // 100 gacha real son (0, 1, 2, ... 100)
@@ -811,13 +811,41 @@ function ShopPage() {
   };
 
   const handleCancelOrder = (orderId, reason = '') => {
-    const updated = orders.map(o => (o.id === orderId ? {
-      ...o,
+    const cleanReason = (reason || '').trim() || 'Mijoz tomonidan bekor qilindi';
+    const targetOrder = orders.find(o => o.id === orderId);
+    if (!targetOrder || targetOrder.status === 'bekor_qilindi') return;
+
+    const updatedOrder = {
+      ...targetOrder,
       status: 'bekor_qilindi',
-      cancelReason: reason || 'Mijoz tomonidan bekor qilindi'
-    } : o));
-    setOrders(updated);
-    saveOrders(updated);
+      cancelReason: cleanReason,
+      cancelledAt: new Date().toISOString(),
+      cancelledBy: 'client'
+    };
+
+    setOrders(prev => {
+      const updated = prev.map(o => (o.id === orderId ? updatedOrder : o));
+      saveOrders(updated);
+      return updated;
+    });
+
+    // Bekor qilinganda ombor sonini tiklash
+    if (Array.isArray(targetOrder.items) && targetOrder.items.length > 0) {
+      setProducts(prev => {
+        const restored = prev.map(p => {
+          if (p.stockCount === null || p.stockCount === undefined) return p;
+          const restoreQty = targetOrder.items
+            .filter(it => (it.id && it.id === p.id) || it.name === p.name)
+            .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+          if (restoreQty <= 0) return p;
+          return { ...p, stockCount: Number(p.stockCount) + restoreQty };
+        });
+        saveProducts(restored);
+        return restored;
+      });
+    }
+
+    sendOrderCancelledToTelegram(updatedOrder, 'Mijoz');
     showToast(`❌ Buyurtma bekor qilindi`);
   };
 
@@ -840,11 +868,20 @@ function ShopPage() {
     showToast(`🚪 Hisobdan chiqildi`);
   };
 
-  const myOrders = orders.filter(o =>
-    (userProfile?.phone && o.phone === userProfile.phone) ||
-    (userProfile?.email && o.userEmail === userProfile.email) ||
-    (userProfile?.name && o.contactPerson === userProfile.name)
-  );
+  const cleanPhoneNum = (p) => (p || '').replace(/\D/g, '');
+  const uPhoneDigits = cleanPhoneNum(userProfile?.phone);
+
+  const myOrders = orders.filter(o => {
+    const oPhoneDigits = cleanPhoneNum(o.phone);
+    const matchPhone = uPhoneDigits && oPhoneDigits && (
+      oPhoneDigits === uPhoneDigits ||
+      oPhoneDigits.endsWith(uPhoneDigits) ||
+      uPhoneDigits.endsWith(oPhoneDigits)
+    );
+    const matchEmail = userProfile?.email && o.userEmail === userProfile.email;
+    const matchName = userProfile?.name && o.contactPerson === userProfile.name;
+    return matchPhone || matchEmail || matchName;
+  });
 
   // 1 haftadan (7 kundan) oshgan buyurtmalar soni
   const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -1029,16 +1066,21 @@ function ShopPage() {
       />
 
       {/* Footer */}
-      {userProfile && (
+      {view !== 'admin' && (
         <footer className="app-footer">
           <div className="footer-content">
             <div className="footer-left">
-              <span className="footer-logo">QURTOP</span>
+              <div className="footer-head-row">
+                <span className="footer-logo">QURTOP</span>
+                <span className="copyright">© 2026 QURTOP</span>
+              </div>
               <p>O'zbekistonda birinchi raqamli qurt distribyutorlik platformasi.</p>
+              <p className="footer-seo-text">
+                Qurtop Andijon — Andijon qurt ulgurji savdosi platformasi. Oftob qurt, Zo'r qurt va Xayatilo qurt mahsulotlarini Andijon hamda butun O'zbekiston bo'ylab ulgurji narxlarda buyurtma qiling.
+              </p>
             </div>
             <div className="footer-meta">
-              <span className="ready-tag">🏆 QURTOP — 100% Tabiiy, Mazali va Halol Samarqand Qurtlari!</span>
-              <span className="copyright">© 2026 QURTOP. Barcha huquqlar himoyalangan.</span>
+              <span className="ready-tag">🏆 QURTOP — 100% Tabiiy Samarqand Qurtlari</span>
             </div>
           </div>
         </footer>

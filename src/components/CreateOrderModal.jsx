@@ -31,10 +31,9 @@ export default function CreateOrderModal({
 
   if (!isOpen) return null;
 
-  // Mahsulot qo'shish
+  // Mahsulot qo'shish (belgilangan narx chiqmaydi — admin qo'lda kiritadi)
   const handleAddItem = (product, pkg) => {
     const unitType = pkg.type || pkg.unit || 'dona';
-    const unitPrice = Number(pkg.price) || 0;
     const unitLabel = pkg.label || unitType;
 
     const existingIndex = selectedItems.findIndex(
@@ -53,12 +52,19 @@ export default function CreateOrderModal({
           name: product.name,
           unit: unitType,
           unitLabel: unitLabel,
-          price: unitPrice,
+          price: '',
           quantity: 1,
           img: product.image
         }
       ]);
     }
+  };
+
+  // Qo'lda narx kiritish
+  const handlePriceChange = (index, val) => {
+    const updated = [...selectedItems];
+    updated[index].price = val === '' ? '' : Math.max(0, Number(val) || 0);
+    setSelectedItems(updated);
   };
 
   // Miqdorni o'zgartirish
@@ -80,7 +86,7 @@ export default function CreateOrderModal({
   };
 
   // Jami summani hisoblash
-  const totalSum = selectedItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const totalSum = selectedItems.reduce((sum, item) => sum + ((Number(item.price) || 0) * item.quantity), 0);
 
   // Buyurtmani saqlash
   const handleSubmit = (e) => {
@@ -119,6 +125,10 @@ export default function CreateOrderModal({
     }
     if (selectedItems.length === 0) {
       setError("Hech bo'lmaganda 1 ta qurt mahsulotini qo'shing!");
+      return;
+    }
+    if (selectedItems.some(it => !Number(it.price) || Number(it.price) <= 0)) {
+      setError("Har bir tanlangan mahsulot uchun narxni qo'lda kiriting!");
       return;
     }
 
@@ -162,13 +172,17 @@ export default function CreateOrderModal({
         source: "Qo'lda kiritilgan"
       },
       notes: notes.trim(),
-      items: selectedItems.map(item => ({
-        name: item.name,
-        unit: item.unit,
-        price: item.price,
-        quantity: item.quantity,
-        sum: item.price * item.quantity
-      })),
+      items: selectedItems.map(item => {
+        const unitPrice = Number(item.price) || 0;
+        return {
+          id: item.productId,
+          name: item.name,
+          unit: item.unit,
+          price: unitPrice,
+          quantity: item.quantity,
+          sum: unitPrice * item.quantity
+        };
+      }),
       totalSum: totalSum,
       paidAmount: paidAmount,
       debtAmount: debtAmount,
@@ -333,9 +347,9 @@ export default function CreateOrderModal({
 
           {/* Mahsulot tanlash bo'limi */}
           <div style={{ background: '#020617', border: '1px solid #1e293b', borderRadius: '14px', padding: '14px' }}>
-            <div style={{ fontSize: '13px', fontWeight: '800', color: '#f8fafc', marginBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ fontSize: '13px', fontWeight: '800', color: '#f8fafc', marginBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
               <span>🧀 Qurt Mahsulotlarini Tanlang ({productList.length} xil):</span>
-              <span style={{ color: '#38bdf8', fontSize: '11px', fontWeight: '600' }}>Variantni bosing ➕</span>
+              <span style={{ color: '#38bdf8', fontSize: '11px', fontWeight: '600' }}>Turini bosing — narxni qo'lda kiritasiz ✍️</span>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px', maxHeight: '240px', overflowY: 'auto', paddingRight: '4px' }}>
@@ -351,7 +365,7 @@ export default function CreateOrderModal({
                       {options.length === 0 ? (
                         <button
                           type="button"
-                          onClick={() => handleAddItem(prod, { type: 'dona', label: 'Dona', price: prod.price || 50000 })}
+                          onClick={() => handleAddItem(prod, { type: 'dona', label: 'Dona' })}
                           style={{
                             background: '#1e3a5f',
                             color: '#38bdf8',
@@ -367,7 +381,7 @@ export default function CreateOrderModal({
                           }}
                         >
                           <span>➕ Qo'shish</span>
-                          <span style={{ color: '#fbbf24' }}>{formatMoney(prod.price || 50000)}</span>
+                          <span style={{ color: '#94a3b8', fontSize: '11px' }}>Narx qo'lda</span>
                         </button>
                       ) : (
                         options.map(pkg => (
@@ -400,7 +414,7 @@ export default function CreateOrderModal({
                             <span>
                               {pkg.type === 'karopka' ? '📦 Karopka' : pkg.type === 'pachka' ? '🛍️ Pachka' : pkg.type === 'kg' ? '⚖️ Kg' : (pkg.label || pkg.type)}
                             </span>
-                            <span style={{ color: '#fbbf24', fontWeight: '800' }}>{formatMoney(pkg.price)}</span>
+                            <span style={{ color: '#34d399', fontWeight: '800', fontSize: '11px' }}>➕ Tanlash</span>
                           </button>
                         ))
                       )}
@@ -422,49 +436,82 @@ export default function CreateOrderModal({
                 Hali tovar tanlanmadi. Yuqoridagi qurtlardan birini qo'shing.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '160px', overflowY: 'auto' }}>
-                {selectedItems.map((item, idx) => (
-                  <div key={idx} style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    background: '#0f172a',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #1e293b'
-                  }}>
-                    <div style={{ flex: 1 }}>
-                      <span style={{ fontWeight: '700', fontSize: '13px', color: '#f8fafc' }}>{item.name}</span>
-                      <span style={{ fontSize: '11px', color: '#38bdf8', marginLeft: '6px' }}>({item.unit})</span>
-                      <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                        {formatMoney(item.price)} × {item.quantity} = <strong style={{ color: '#fbbf24' }}>{formatMoney(item.price * item.quantity)}</strong>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '220px', overflowY: 'auto' }}>
+                {selectedItems.map((item, idx) => {
+                  const unitPrice = Number(item.price) || 0;
+                  return (
+                    <div key={idx} style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                      background: '#0f172a',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid #1e293b'
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <span style={{ fontWeight: '700', fontSize: '13px', color: '#f8fafc' }}>{item.name}</span>
+                          <span style={{ fontSize: '11px', color: '#38bdf8', marginLeft: '6px' }}>({item.unit})</span>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateQty(idx, -1)}
+                            style={qtyBtnStyle}
+                          >-</button>
+                          <span style={{ fontWeight: '800', fontSize: '13px', minWidth: '22px', textAlign: 'center' }}>
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateQty(idx, 1)}
+                            style={qtyBtnStyle}
+                          >+</button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(idx)}
+                            style={{ ...qtyBtnStyle, background: '#450a0a', color: '#fca5a5', marginLeft: '4px' }}
+                          >
+                            <IconTrash size={12} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Qo'lda narx kiritish */}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1, minWidth: '170px' }}>
+                          <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: '700', whiteSpace: 'nowrap' }}>
+                            ✍️ Narx (1 {item.unit}):
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            placeholder="Narxni yozing (so'm)"
+                            value={item.price}
+                            onChange={e => handlePriceChange(idx, e.target.value)}
+                            style={{
+                              width: '100%',
+                              padding: '7px 10px',
+                              background: '#020617',
+                              border: `1.5px solid ${unitPrice > 0 ? '#10b98180' : '#f59e0b'}`,
+                              borderRadius: '8px',
+                              color: '#fbbf24',
+                              fontSize: '14px',
+                              fontWeight: '800',
+                              outline: 'none'
+                            }}
+                          />
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#cbd5e1', fontWeight: '700' }}>
+                          Jami: <strong style={{ color: '#34d399', fontSize: '13px' }}>{formatMoney(unitPrice * item.quantity)}</strong>
+                        </div>
                       </div>
                     </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateQty(idx, -1)}
-                        style={qtyBtnStyle}
-                      >-</button>
-                      <span style={{ fontWeight: '800', fontSize: '13px', minWidth: '22px', textAlign: 'center' }}>
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateQty(idx, 1)}
-                        style={qtyBtnStyle}
-                      >+</button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(idx)}
-                        style={{ ...qtyBtnStyle, background: '#450a0a', color: '#fca5a5', marginLeft: '4px' }}
-                      >
-                        <IconTrash size={12} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 

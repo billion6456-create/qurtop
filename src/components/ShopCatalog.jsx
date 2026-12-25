@@ -105,7 +105,7 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
           <span className="search-icon">🔍</span>
           <input
             type="text"
-            placeholder="Qurt nomi, karopka, pachka yoki ta'mi bo'yicha qidiring..."
+            placeholder="Qurt nomi, formati yoki ta'mi..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -119,7 +119,19 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
             <button
               key={cat.id}
               className={`cat-pill ${selectedCategory === cat.id ? 'cat-pill-active' : ''}`}
-              onClick={() => setSelectedCategory(cat.id)}
+              onClick={() => {
+                setSelectedCategory(cat.id);
+                if (['karopka', 'pachka', 'kg'].includes(cat.id)) {
+                  setSelectedUnits(prev => {
+                    const next = { ...prev };
+                    products.forEach(p => {
+                      const match = p.packageOptions?.find(opt => opt.type === cat.id);
+                      if (match) next[p.id] = match.type;
+                    });
+                    return next;
+                  });
+                }
+              }}
             >
               {cat.label}
             </button>
@@ -130,8 +142,12 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
       {/* Products Grid */}
       <div className="products-grid">
         {filteredProducts.map(product => {
-          const currentUnitType = selectedUnits[product.id] || product.packageOptions[0].type;
-          const currentOption = product.packageOptions.find(opt => opt.type === currentUnitType) || product.packageOptions[0];
+          const pkgOptions = Array.isArray(product.packageOptions) && product.packageOptions.length > 0
+            ? product.packageOptions
+            : [{ type: 'karopka', label: '📦 Karopkali', sublabel: '1 karopka', price: 0, unit: 'karopka', minOrder: 1, step: 1 }];
+          const currentUnitType = selectedUnits[product.id] || pkgOptions[0].type;
+          const currentOption = pkgOptions.find(opt => opt.type === currentUnitType) || pkgOptions[0];
+          const activeUnitType = currentOption.type;
           
           const discountPercent = Number(product.discountPercent) || 0;
           const hasDiscount = discountPercent > 0;
@@ -234,7 +250,7 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
                 )}
 
                 <div className="stock-pill" style={{ zIndex: 3 }}>
-                  {product.stockStatus}
+                  {isOutOfStock ? 'Omborda tugagan' : product.stockStatus}
                 </div>
               </div>
 
@@ -250,13 +266,18 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
 
                 {/* Packaging Format Selector (Karopka / Pachka / Kiloli) */}
                 <div className="format-selector-section">
-                  <span className="format-section-title">O'lchov formatini tanlang:</span>
-                  <div className="format-toggle-group">
-                    {product.packageOptions.map(opt => (
+                  <span className="format-section-title">
+                    {pkgOptions.length > 1 ? "O'lchov formatini tanlang:" : "Mavjud o'lchov formati:"}
+                  </span>
+                  <div
+                    className="format-toggle-group"
+                    style={{ gridTemplateColumns: `repeat(${pkgOptions.length}, 1fr)` }}
+                  >
+                    {pkgOptions.map(opt => (
                       <button
                         key={opt.type}
                         type="button"
-                        className={`format-toggle-btn ${opt.type === currentUnitType ? 'format-active' : ''}`}
+                        className={`format-toggle-btn ${opt.type === activeUnitType ? 'format-active' : ''}`}
                         onClick={() => handleUnitChange(product.id, opt.type, opt.minOrder)}
                       >
                         {opt.type === 'karopka' && '📦 Karopkali'}

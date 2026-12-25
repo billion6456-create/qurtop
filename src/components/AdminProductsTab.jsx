@@ -2,31 +2,145 @@ import React, { useState, useRef, useEffect } from 'react';
 import { formatMoney } from '../utils/storage';
 import { IconPlus, IconTrash, IconClose } from './Icons';
 
+function buildPackageOptionsFromSelection({ hasKaropka, hasPachka, hasKg, priceKaropka, subKaropka, pricePachka, subPachka, priceKg, subKg, existingOptions = [] }) {
+  const findExisting = (type) => existingOptions.find(o => o.type === type);
+  const options = [];
+  if (hasKaropka) {
+    const prev = findExisting('karopka');
+    options.push({
+      type: 'karopka',
+      label: prev?.label || '📦 Karopkali (Quti)',
+      sublabel: (subKaropka ?? prev?.sublabel) || '1 karopka = 100 dona',
+      price: Number(priceKaropka) || prev?.price || 190000,
+      unit: 'karopka',
+      minOrder: prev?.minOrder || 1,
+      step: prev?.step || 1
+    });
+  }
+  if (hasPachka) {
+    const prev = findExisting('pachka');
+    options.push({
+      type: 'pachka',
+      label: prev?.label || '🛍️ Pachkali (Blok)',
+      sublabel: (subPachka ?? prev?.sublabel) || '1 pachka = 20 dona',
+      price: Number(pricePachka) || prev?.price || 45000,
+      unit: 'pachka',
+      minOrder: prev?.minOrder || 2,
+      step: prev?.step || 1
+    });
+  }
+  if (hasKg) {
+    const prev = findExisting('kg');
+    options.push({
+      type: 'kg',
+      label: prev?.label || '⚖️ Kiloli (Vesovoy)',
+      sublabel: (subKg ?? prev?.sublabel) || 'Kiloli qopda',
+      price: Number(priceKg) || prev?.price || 42000,
+      unit: 'kg',
+      minOrder: prev?.minOrder || 3,
+      step: prev?.step || 1
+    });
+  }
+  return options;
+}
+
+function FormatToggleButtons({ hasKaropka, hasPachka, hasKg, onToggle }) {
+  const items = [
+    { key: 'hasKaropka', label: '📦 Karopkali', active: hasKaropka },
+    { key: 'hasPachka', label: '🛍️ Pachkali', active: hasPachka },
+    { key: 'hasKg', label: '⚖️ Kiloli', active: hasKg },
+  ];
+  const activeCount = items.filter(i => i.active).length;
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+        <label style={{ ...labelStyle, marginBottom: 0, color: '#38bdf8' }}>
+          Qaysi turlarda sotiladi? (Tugma orqali tanlang) *
+        </label>
+        <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+          {activeCount} ta tur tanlandi
+        </span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+        {items.map(it => (
+          <button
+            key={it.key}
+            type="button"
+            onClick={() => {
+              if (it.active && activeCount <= 1) {
+                alert("Kamida 1 ta o'lchov turi (Karopkali, Pachkali yoki Kiloli) tanlangan bo'lishi shart!");
+                return;
+              }
+              onToggle(it.key, !it.active);
+            }}
+            style={{
+              padding: '9px 6px',
+              borderRadius: '9px',
+              border: it.active ? '1.5px solid #f59e0b' : '1px solid #334155',
+              background: it.active ? 'rgba(245, 158, 11, 0.18)' : '#0f172a',
+              color: it.active ? '#fbbf24' : '#64748b',
+              fontSize: '12px',
+              fontWeight: it.active ? '800' : '600',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px',
+              transition: 'all 0.15s'
+            }}
+          >
+            <span>{it.active ? '✅' : '➕'}</span>
+            <span>{it.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── Tahrirlash Modali ──────────────────────────────────────────────────────────
 function EditProductModal({ product, onSave, onClose }) {
+  const existingKaropka = product.packageOptions?.find(o => o.type === 'karopka');
+  const existingPachka = product.packageOptions?.find(o => o.type === 'pachka');
+  const existingKg = product.packageOptions?.find(o => o.type === 'kg');
+
   const [form, setForm] = useState({
     name: product.name || '',
     badge: product.badge || '',
     description: product.description || '',
     discountPercent: product.discountPercent || 0,
     stockCount: product.stockCount ?? '',
-    priceKaropka: product.packageOptions?.find(o => o.type === 'karopka')?.price || 0,
-    subKaropka: product.packageOptions?.find(o => o.type === 'karopka')?.sublabel || '',
-    pricePachka: product.packageOptions?.find(o => o.type === 'pachka')?.price || 0,
-    subPachka: product.packageOptions?.find(o => o.type === 'pachka')?.sublabel || '',
-    priceKg: product.packageOptions?.find(o => o.type === 'kg')?.price || 0,
-    subKg: product.packageOptions?.find(o => o.type === 'kg')?.sublabel || '',
+    hasKaropka: Boolean(existingKaropka),
+    hasPachka: Boolean(existingPachka),
+    hasKg: Boolean(existingKg),
+    priceKaropka: existingKaropka?.price || 190000,
+    subKaropka: existingKaropka?.sublabel || '1 karopka = 100 dona',
+    pricePachka: existingPachka?.price || 45000,
+    subPachka: existingPachka?.sublabel || '1 pachka = 20 dona',
+    priceKg: existingKg?.price || 42000,
+    subKg: existingKg?.sublabel || 'Kiloli qopda',
     xatolik: '',
   });
 
   const handleSave = (e) => {
     e.preventDefault();
-    const updatedOptions = (product.packageOptions || []).map(opt => {
-      if (opt.type === 'karopka') return { ...opt, price: Number(form.priceKaropka) || opt.price, sublabel: form.subKaropka || opt.sublabel };
-      if (opt.type === 'pachka') return { ...opt, price: Number(form.pricePachka) || opt.price, sublabel: form.subPachka || opt.sublabel };
-      if (opt.type === 'kg') return { ...opt, price: Number(form.priceKg) || opt.price, sublabel: form.subKg || opt.sublabel };
-      return opt;
+    const updatedOptions = buildPackageOptionsFromSelection({
+      hasKaropka: form.hasKaropka,
+      hasPachka: form.hasPachka,
+      hasKg: form.hasKg,
+      priceKaropka: form.priceKaropka,
+      subKaropka: form.subKaropka,
+      pricePachka: form.pricePachka,
+      subPachka: form.subPachka,
+      priceKg: form.priceKg,
+      subKg: form.subKg,
+      existingOptions: product.packageOptions || [],
     });
+    if (updatedOptions.length === 0) {
+      alert("Kamida 1 ta o'lchov turini tanlang!");
+      return;
+    }
     onSave(product.id, {
       name: form.name.trim() || product.name,
       badge: form.badge.trim() || product.badge,
@@ -80,16 +194,34 @@ function EditProductModal({ product, onSave, onClose }) {
             <textarea rows="2" required placeholder="Xatolik sababini yozing (masalan: Narx yoki son noto'g'ri kiritilgan edi)..." value={form.xatolik} onChange={e => setForm({ ...form, xatolik: e.target.value })} style={{ ...inputStyle, resize: 'none', borderColor: '#ef444450' }} />
           </div>
 
-          {/* Narxlar */}
-          <div style={{ background: '#020617', padding: '12px', borderRadius: '10px' }}>
-            <div style={{ fontSize: '12px', fontWeight: '700', color: '#38bdf8', marginBottom: '10px' }}>💰 Narxlar (so'm)</div>
+          {/* Formatlar va Narxlar */}
+          <div style={{ background: '#020617', padding: '12px', borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <FormatToggleButtons
+              hasKaropka={form.hasKaropka}
+              hasPachka={form.hasPachka}
+              hasKg={form.hasKg}
+              onToggle={(key, val) => setForm(prev => ({ ...prev, [key]: val }))}
+            />
+            <div style={{ fontSize: '12px', fontWeight: '700', color: '#38bdf8' }}>💰 Tanlangan Formatlar Narxlari (so'm)</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <div><label style={labelStyle}>📦 Karopka narxi</label><input type="number" value={form.priceKaropka} onChange={e => setForm({ ...form, priceKaropka: e.target.value })} style={inputStyle} /></div>
-              <div><label style={labelStyle}>Karopka sig'imi</label><input type="text" value={form.subKaropka} onChange={e => setForm({ ...form, subKaropka: e.target.value })} style={inputStyle} /></div>
-              <div><label style={labelStyle}>🛍️ Pachka narxi</label><input type="number" value={form.pricePachka} onChange={e => setForm({ ...form, pricePachka: e.target.value })} style={inputStyle} /></div>
-              <div><label style={labelStyle}>Pachka sig'imi</label><input type="text" value={form.subPachka} onChange={e => setForm({ ...form, subPachka: e.target.value })} style={inputStyle} /></div>
-              <div><label style={labelStyle}>⚖️ Kiloli narxi</label><input type="number" value={form.priceKg} onChange={e => setForm({ ...form, priceKg: e.target.value })} style={inputStyle} /></div>
-              <div><label style={labelStyle}>Kiloli sig'imi</label><input type="text" value={form.subKg} onChange={e => setForm({ ...form, subKg: e.target.value })} style={inputStyle} /></div>
+              {form.hasKaropka && (
+                <>
+                  <div><label style={labelStyle}>📦 Karopka narxi</label><input type="number" value={form.priceKaropka} onChange={e => setForm({ ...form, priceKaropka: e.target.value })} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>Karopka sig'imi</label><input type="text" value={form.subKaropka} onChange={e => setForm({ ...form, subKaropka: e.target.value })} style={inputStyle} /></div>
+                </>
+              )}
+              {form.hasPachka && (
+                <>
+                  <div><label style={labelStyle}>🛍️ Pachka narxi</label><input type="number" value={form.pricePachka} onChange={e => setForm({ ...form, pricePachka: e.target.value })} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>Pachka sig'imi</label><input type="text" value={form.subPachka} onChange={e => setForm({ ...form, subPachka: e.target.value })} style={inputStyle} /></div>
+                </>
+              )}
+              {form.hasKg && (
+                <>
+                  <div><label style={labelStyle}>⚖️ Kiloli narxi</label><input type="number" value={form.priceKg} onChange={e => setForm({ ...form, priceKg: e.target.value })} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>Kiloli sig'imi</label><input type="text" value={form.subKg} onChange={e => setForm({ ...form, subKg: e.target.value })} style={inputStyle} /></div>
+                </>
+              )}
             </div>
           </div>
 
@@ -184,6 +316,7 @@ export default function AdminProductsTab({ products, onAddProduct, onDeleteProdu
     image: '', color: '#e8ded1', tagColor: '#c28938',
     rating: 5.0, ordersCount: 0, stockStatus: 'Omborda yetarli',
     discountPercent: 0, stockCount: '',
+    hasKaropka: true, hasPachka: true, hasKg: true,
     priceKaropka: 190000, subKaropka: '1 karopka = 100 dona',
     pricePachka: 45000, subPachka: '1 pachka = 20 dona',
     priceKg: 42000, subKg: 'Kiloli qopda'
@@ -224,6 +357,21 @@ export default function AdminProductsTab({ products, onAddProduct, onDeleteProdu
   const handleCreateProduct = (e) => {
     e.preventDefault();
     if (!newProduct.name.trim()) { alert("Iltimos, mahsulot nomini kiriting!"); return; }
+    const packageOptions = buildPackageOptionsFromSelection({
+      hasKaropka: newProduct.hasKaropka,
+      hasPachka: newProduct.hasPachka,
+      hasKg: newProduct.hasKg,
+      priceKaropka: newProduct.priceKaropka,
+      subKaropka: newProduct.subKaropka,
+      pricePachka: newProduct.pricePachka,
+      subPachka: newProduct.subPachka,
+      priceKg: newProduct.priceKg,
+      subKg: newProduct.subKg,
+    });
+    if (packageOptions.length === 0) {
+      alert("Kamida 1 ta o'lchov turini tanlang!");
+      return;
+    }
     const created = {
       id: `qurt-${Date.now()}`,
       name: newProduct.name.trim(),
@@ -237,15 +385,11 @@ export default function AdminProductsTab({ products, onAddProduct, onDeleteProdu
       stockStatus: newProduct.stockStatus,
       discountPercent: Number(newProduct.discountPercent) || 0,
       stockCount: newProduct.stockCount === '' ? null : Number(newProduct.stockCount),
-      packageOptions: [
-        { type: 'karopka', label: '📦 Karopkali (Quti)', sublabel: newProduct.subKaropka || '1 karopka = 100 dona', price: Number(newProduct.priceKaropka) || 190000, unit: 'karopka', minOrder: 1, step: 1 },
-        { type: 'pachka', label: '🛍️ Pachkali (Blok)', sublabel: newProduct.subPachka || '1 pachka = 20 dona', price: Number(newProduct.pricePachka) || 45000, unit: 'pachka', minOrder: 2, step: 1 },
-        { type: 'kg', label: '⚖️ Kiloli (Vesovoy)', sublabel: newProduct.subKg || 'Kiloli qopda', price: Number(newProduct.priceKg) || 42000, unit: 'kg', minOrder: 3, step: 1 }
-      ]
+      packageOptions
     };
     onAddProduct(created);
     setIsAddModalOpen(false);
-    setNewProduct({ name: '', category: 'shor', badge: 'Yangi', description: '', image: '', color: '#e8ded1', tagColor: '#c28938', rating: 5.0, ordersCount: 0, stockStatus: 'Omborda yetarli', discountPercent: 0, stockCount: '', priceKaropka: 190000, subKaropka: '1 karopka = 100 dona', pricePachka: 45000, subPachka: '1 pachka = 20 dona', priceKg: 42000, subKg: 'Kiloli qopda' });
+    setNewProduct({ name: '', category: 'shor', badge: 'Yangi', description: '', image: '', color: '#e8ded1', tagColor: '#c28938', rating: 5.0, ordersCount: 0, stockStatus: 'Omborda yetarli', discountPercent: 0, stockCount: '', hasKaropka: true, hasPachka: true, hasKg: true, priceKaropka: 190000, subKaropka: '1 karopka = 100 dona', pricePachka: 45000, subPachka: '1 pachka = 20 dona', priceKg: 42000, subKg: 'Kiloli qopda' });
   };
 
   const handleApplyDiscount = (productId, percent) => {
@@ -327,7 +471,7 @@ export default function AdminProductsTab({ products, onAddProduct, onDeleteProdu
             {filtered.map(product => {
               const discount = Number(product.discountPercent) || 0;
               const hasDiscount = discount > 0;
-              const karopkaOpt = product.packageOptions?.find(o => o.type === 'karopka') || product.packageOptions?.[0];
+              const karopkaOpt = product.packageOptions?.find(o => o.type === 'karopka');
               const pachkaOpt = product.packageOptions?.find(o => o.type === 'pachka');
               const kgOpt = product.packageOptions?.find(o => o.type === 'kg');
               const stockNum = (product.stockCount !== null && product.stockCount !== undefined) ? Number(product.stockCount) : 0;
@@ -404,7 +548,7 @@ export default function AdminProductsTab({ products, onAddProduct, onDeleteProdu
                         </div>
                       )}
                       {kgOpt && (
-                        <div style={{ display: 'flex', justifyCaontent: 'space-between', fontSize: '12px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
                           <span style={{ color: '#cbd5e1' }}>⚖️ Kiloli (1 kg):</span>
                           <span style={{ fontWeight: '700', color: hasDiscount ? '#ef4444' : '#fbbf24' }}>
                             {hasDiscount && <span style={{ textDecoration: 'line-through', color: '#64748b', marginRight: '6px', fontSize: '11px' }}>{formatMoney(kgOpt.price)}</span>}
@@ -547,22 +691,34 @@ export default function AdminProductsTab({ products, onAddProduct, onDeleteProdu
                 </div>
               </div>
 
-              {/* Narxlar */}
-              <div style={{ background: '#020617', padding: '12px', borderRadius: '10px' }}>
-                <div style={{ fontSize: '12px', fontWeight: '700', color: '#38bdf8', marginBottom: '10px' }}>💰 Formatlar Bo'yicha Ulgurji Narxlar (so'm)</div>
+              {/* Mavjud turlar va Narxlar */}
+              <div style={{ background: '#020617', padding: '12px', borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <FormatToggleButtons
+                  hasKaropka={newProduct.hasKaropka}
+                  hasPachka={newProduct.hasPachka}
+                  hasKg={newProduct.hasKg}
+                  onToggle={(key, val) => setNewProduct(prev => ({ ...prev, [key]: val }))}
+                />
+                <div style={{ fontSize: '12px', fontWeight: '700', color: '#38bdf8' }}>💰 Tanlangan Formatlar Bo'yicha Ulgurji Narxlar (so'm)</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px,1fr))', gap: '10px' }}>
-                    <div><label style={labelStyle}>📦 Karopkali Narxi</label><input type="number" value={newProduct.priceKaropka} onChange={e => setNewProduct({ ...newProduct, priceKaropka: e.target.value })} style={inputStyle} /></div>
-                    <div><label style={labelStyle}>Karopka Sig'imi</label><input type="text" value={newProduct.subKaropka} onChange={e => setNewProduct({ ...newProduct, subKaropka: e.target.value })} style={inputStyle} /></div>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px,1fr))', gap: '10px' }}>
-                    <div><label style={labelStyle}>🛍️ Pachkali Narxi</label><input type="number" value={newProduct.pricePachka} onChange={e => setNewProduct({ ...newProduct, pricePachka: e.target.value })} style={inputStyle} /></div>
-                    <div><label style={labelStyle}>Pachka Sig'imi</label><input type="text" value={newProduct.subPachka} onChange={e => setNewProduct({ ...newProduct, subPachka: e.target.value })} style={inputStyle} /></div>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px,1fr))', gap: '10px' }}>
-                    <div><label style={labelStyle}>⚖️ Kiloli Narxi (1 kg)</label><input type="number" value={newProduct.priceKg} onChange={e => setNewProduct({ ...newProduct, priceKg: e.target.value })} style={inputStyle} /></div>
-                    <div><label style={labelStyle}>Kiloli Sig'imi</label><input type="text" value={newProduct.subKg} onChange={e => setNewProduct({ ...newProduct, subKg: e.target.value })} style={inputStyle} /></div>
-                  </div>
+                  {newProduct.hasKaropka && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px,1fr))', gap: '10px' }}>
+                      <div><label style={labelStyle}>📦 Karopkali Narxi</label><input type="number" value={newProduct.priceKaropka} onChange={e => setNewProduct({ ...newProduct, priceKaropka: e.target.value })} style={inputStyle} /></div>
+                      <div><label style={labelStyle}>Karopka Sig'imi</label><input type="text" value={newProduct.subKaropka} onChange={e => setNewProduct({ ...newProduct, subKaropka: e.target.value })} style={inputStyle} /></div>
+                    </div>
+                  )}
+                  {newProduct.hasPachka && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px,1fr))', gap: '10px' }}>
+                      <div><label style={labelStyle}>🛍️ Pachkali Narxi</label><input type="number" value={newProduct.pricePachka} onChange={e => setNewProduct({ ...newProduct, pricePachka: e.target.value })} style={inputStyle} /></div>
+                      <div><label style={labelStyle}>Pachka Sig'imi</label><input type="text" value={newProduct.subPachka} onChange={e => setNewProduct({ ...newProduct, subPachka: e.target.value })} style={inputStyle} /></div>
+                    </div>
+                  )}
+                  {newProduct.hasKg && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px,1fr))', gap: '10px' }}>
+                      <div><label style={labelStyle}>⚖️ Kiloli Narxi (1 kg)</label><input type="number" value={newProduct.priceKg} onChange={e => setNewProduct({ ...newProduct, priceKg: e.target.value })} style={inputStyle} /></div>
+                      <div><label style={labelStyle}>Kiloli Sig'imi</label><input type="text" value={newProduct.subKg} onChange={e => setNewProduct({ ...newProduct, subKg: e.target.value })} style={inputStyle} /></div>
+                    </div>
+                  )}
                 </div>
               </div>
 

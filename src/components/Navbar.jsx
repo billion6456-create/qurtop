@@ -163,7 +163,7 @@ export default function Navbar({
                 <div style={{ fontSize: '11px', fontWeight: '700', color: '#f8fafc' }}>
                   {(userProfile.name || 'Mijoz').split(' ')[0]}
                 </div>
-                <div style={{ fontSize: '10px', color: '#38bdf8' }}>
+                <div className="nav-profile-phone" style={{ fontSize: '10px', color: '#38bdf8' }}>
                   {userProfile.phone || "Nomer yo'q"}
                 </div>
               </div>

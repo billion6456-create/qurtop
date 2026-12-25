@@ -8,7 +8,7 @@ const UZ_MONTHS = [
 ];
 
 export default function AdminReportsTab({ orders, onUpdateOrderPayment }) {
-  const [activeSubTab, setActiveSubTab] = useState('pullar'); // 'pullar' | 'qarzlar'
+  const [activeSubTab, setActiveSubTab] = useState('pullar'); // 'pullar' | 'qarzlar' | 'bekor'
   const [timeFilter, setTimeFilter] = useState('all'); // 'all' | 'today' | 'week' | 'month' | 'year'
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth());
@@ -141,6 +141,11 @@ export default function AdminReportsTab({ orders, onUpdateOrderPayment }) {
     const d = Number(o.debtAmount !== undefined ? o.debtAmount : (o.paymentStatus === 'tolandi' ? 0 : o.totalSum));
     return sum + d;
   }, 0);
+
+  const cancelledOrdersList = useMemo(
+    () => orders.filter(o => o.status === 'bekor_qilindi'),
+    [orders]
+  );
 
   // Moliyaviy hisob-kitoblar
   const stats = useMemo(() => {
@@ -309,6 +314,38 @@ export default function AdminReportsTab({ orders, onUpdateOrderPayment }) {
                 borderRadius: '99px'
               }}>
                 {debtOrders.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('bekor')}
+            style={{
+              background: activeSubTab === 'bekor' ? '#7f1d1d' : 'transparent',
+              color: activeSubTab === 'bekor' ? '#fff' : '#fca5a5',
+              border: 'none',
+              borderRadius: '9px',
+              padding: '8px 16px',
+              fontSize: '13px',
+              fontWeight: '700',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <span>❌</span> Bekor Qilinganlar
+            {cancelledOrdersList.length > 0 && (
+              <span style={{
+                background: '#ef4444',
+                color: '#fff',
+                fontSize: '11px',
+                fontWeight: '800',
+                padding: '2px 7px',
+                borderRadius: '99px'
+              }}>
+                {cancelledOrdersList.length}
               </span>
             )}
           </button>
@@ -863,6 +900,68 @@ export default function AdminReportsTab({ orders, onUpdateOrderPayment }) {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ─────────────────────────────────────────────────────────────────
+          3-BO'LIM: ❌ BEKOR QILINGAN BUYURTMALAR (DAROMADGA QO'SHILMAYDI)
+      ───────────────────────────────────────────────────────────────── */}
+      {activeSubTab === 'bekor' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{
+            background: 'linear-gradient(135deg, #450a0a 0%, #1e293b 100%)',
+            border: '1.5px solid #ef4444',
+            borderRadius: '16px',
+            padding: '18px'
+          }}>
+            <div style={{ fontSize: '13px', color: '#fca5a5', fontWeight: '800', textTransform: 'uppercase' }}>
+              ❌ Bekor Qilingan Buyurtmalar ({cancelledOrdersList.length} ta)
+            </div>
+            <div style={{ fontSize: '24px', fontWeight: '900', color: '#ffffff', marginTop: '4px', textDecoration: 'line-through' }}>
+              {formatMoney(cancelledOrdersList.reduce((s, o) => s + (Number(o.totalSum) || 0), 0))}
+            </div>
+            <div style={{ fontSize: '12px', color: '#fca5a5', marginTop: '4px' }}>
+              Ushbu buyurtmalar jami savdo, tushum va yillik/oylik daromad hisobiga qo'shilmaydi.
+            </div>
+          </div>
+
+          {cancelledOrdersList.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '50px 20px', color: '#64748b', background: '#0f172a', borderRadius: '16px' }}>
+              ✅ Hozircha bekor qilingan buyurtmalar yo'q
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '14px' }}>
+              {cancelledOrdersList.map((order, idx) => (
+                <div key={order.id ? `${order.id}_${idx}` : idx} style={{
+                  background: '#0f172a',
+                  border: '1.5px solid #ef444450',
+                  borderRadius: '14px',
+                  padding: '16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ color: '#f8fafc', fontSize: '15px' }}>{order.shopName}</strong>
+                    <span style={{ fontSize: '11px', color: '#fca5a5', background: '#450a0a', padding: '2px 8px', borderRadius: '6px', fontWeight: '700' }}>❌ Bekor</span>
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                    {order.id} &bull; {formatTimeAgo(order.cancelledAt || order.createdAt)}
+                  </div>
+                  <div style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid #ef444460', borderRadius: '8px', padding: '8px 10px', fontSize: '12px', color: '#fecaca' }}>
+                    <strong>Sabab:</strong> {order.cancelReason || "Sabab ko'rsatilmagan"}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#cbd5e1' }}>
+                    📦 {order.summaryText || '—'}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', borderTop: '1px solid #1e293b', paddingTop: '6px' }}>
+                    <span style={{ color: '#64748b' }}>Daromadga kirmaydi:</span>
+                    <span style={{ color: '#f87171', fontWeight: '800', textDecoration: 'line-through' }}>{formatMoney(order.totalSum)}</span>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

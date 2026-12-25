@@ -2,9 +2,43 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  isSupabaseConfigured,
+  readAllFromSupabase,
+  writeChangesToSupabase,
+  seedSupabaseIfEmpty,
+  checkSupabaseHealth,
+} from './supabaseDb.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Lokal ishga tushirishda .env faylini o'qish (Render env qiymatlarini bosib ketmaydi)
+function loadLocalEnvFile() {
+  const envPath = path.join(__dirname, '.env');
+  if (!fs.existsSync(envPath)) return;
+  try {
+    const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  } catch (err) {
+    console.warn(".env o'qishda ogohlantirish:", err.message);
+  }
+}
+
+loadLocalEnvFile();
 
 const PORT = Number(process.env.PORT) || 3000;
 const DIST_DIR = path.join(__dirname, 'dist');
@@ -34,6 +68,7 @@ const MIME_TYPES = {
 
 const sseClients = new Set();
 let writeChain = Promise.resolve();
+let memoryCache = null;
 
 function ensureDatabaseFile() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -53,7 +88,7 @@ function ensureDatabaseFile() {
   }
 }
 
-function readDb() {
+function readDbLocal() {
   ensureDatabaseFile();
   try {
     const raw = fs.readFileSync(DB_FILE, 'utf-8');
@@ -76,6 +111,53 @@ function writeDbAtomic(nextData) {
   const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(nextData, null, 2), 'utf-8');
   fs.renameSync(tmpFile, DB_FILE);
+}
+
+async function initDatabase() {
+  ensureDatabaseFile();
+  const localSeed = readDbLocal();
+  memoryCache = localSeed;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const seeded = await seedSupabaseIfEmpty(localSeed);
+      memoryCache = {
+        products: seeded.products,
+        orders: seeded.orders,
+        workers: seeded.workers,
+        users: seeded.users,
+        updatedAt: seeded.updatedAt,
+      };
+      console.log('✅ Supabase ma’lumotlar bazasi faol ulandi.');
+    } catch (err) {
+      console.error('⚠️ Supabase boshlang‘ich yuklash xatosi (lokal kesh ishlatilmoqda):', err.message);
+    }
+  } else {
+    console.log('ℹ️ Supabase env sozlanmagan — lokal JSON baza (cloud_db.json) ishlatilmoqda.');
+  }
+}
+
+async function readDbAsync() {
+  if (isSupabaseConfigured()) {
+    try {
+      const remote = await readAllFromSupabase();
+      const snapshot = {
+        products: remote.products,
+        orders: remote.orders,
+        workers: remote.workers,
+        users: remote.users,
+        updatedAt: remote.updatedAt,
+      };
+      memoryCache = snapshot;
+      return snapshot;
+    } catch (err) {
+      console.error("Supabase o'qish xatosi:", err.message);
+      return memoryCache || readDbLocal();
+    }
+  }
+  const local = readDbLocal();
+  memoryCache = local;
+  return local;
 }
 
 const ALLOWED_ORIGINS = new Set([
@@ -168,9 +250,10 @@ function serveStaticFile(res, filePath) {
   }
 }
 
-ensureDatabaseFile();
+const dbInitPromise = initDatabase();
 
 const server = http.createServer(async (req, res) => {
+  await dbInitPromise;
   const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pathname = decodeURIComponent(urlObj.pathname);
 
@@ -183,9 +266,11 @@ const server = http.createServer(async (req, res) => {
 
   // 1. Healthcheck
   if (pathname === '/api/health' && req.method === 'GET') {
-    const db = readDb();
+    const [db, sbHealth] = await Promise.all([readDbAsync(), checkSupabaseHealth()]);
     sendJson(req, res, 200, {
       ok: true,
+      storage: sbHealth.connected ? 'supabase' : 'json',
+      supabase: sbHealth,
       updatedAt: db.updatedAt,
       counts: {
         products: db.products.length,
@@ -207,7 +292,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
 
-    const db = readDb();
+    const db = memoryCache || (await readDbAsync());
     res.write(`data: ${JSON.stringify({ type: 'CONNECTED', updatedAt: db.updatedAt })}\n\n`);
     sseClients.add(res);
 
@@ -230,7 +315,8 @@ const server = http.createServer(async (req, res) => {
   // 3. Markaziy baza GET / POST
   if (pathname === '/api/sync-all') {
     if (req.method === 'GET') {
-      sendJson(req, res, 200, readDb());
+      const db = await readDbAsync();
+      sendJson(req, res, 200, db);
       return;
     }
 
@@ -241,30 +327,43 @@ const server = http.createServer(async (req, res) => {
         const senderId = typeof parsed.senderId === 'string' ? parsed.senderId : '';
 
         const result = await new Promise((resolve, reject) => {
-          writeChain = writeChain.then(() => {
-            const existing = readDb();
+          writeChain = writeChain.then(async () => {
+            const existing = memoryCache || (await readDbAsync());
             const changedKeys = [];
+            const partialChanges = {};
             const merged = { ...existing };
 
             if (Array.isArray(parsed.products)) {
               merged.products = parsed.products;
+              partialChanges.products = parsed.products;
               changedKeys.push('products');
             }
             if (Array.isArray(parsed.orders)) {
               merged.orders = parsed.orders;
+              partialChanges.orders = parsed.orders;
               changedKeys.push('orders');
             }
             if (Array.isArray(parsed.workers)) {
               merged.workers = parsed.workers;
+              partialChanges.workers = parsed.workers;
               changedKeys.push('workers');
             }
             if (Array.isArray(parsed.users)) {
               merged.users = parsed.users;
+              partialChanges.users = parsed.users;
               changedKeys.push('users');
             }
 
             merged.updatedAt = Date.now();
-            writeDbAtomic(merged);
+            if (isSupabaseConfigured() && changedKeys.length > 0) {
+              await writeChangesToSupabase(partialChanges, merged.updatedAt);
+            }
+            memoryCache = merged;
+            try {
+              writeDbAtomic(merged);
+            } catch (fsErr) {
+              console.warn("Lokal zaxira fayliga yozishda ogohlantirish:", fsErr.message);
+            }
             resolve({ updatedAt: merged.updatedAt, changedKeys });
           }).catch(reject);
         });
@@ -316,5 +415,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 QURTOP markaziy server ishga tushdi: http://0.0.0.0:${PORT}`);
-  console.log(`🗄️  Baza fayli: ${DB_FILE}`);
+  console.log(`🗄️  Asosiy baza: ${isSupabaseConfigured() ? 'Supabase (PostgreSQL)' : `Lokal JSON (${DB_FILE})`}`);
 });

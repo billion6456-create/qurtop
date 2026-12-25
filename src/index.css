@@ -71,6 +71,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
+  min-height: 100dvh;
   width: 100%;
   max-width: 100vw;
   overflow-x: hidden !important;
@@ -97,6 +98,7 @@ a {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
   position: relative;
   width: 100%;
   max-width: 100%;
@@ -2047,11 +2049,11 @@ a {
   justify-content: center;
 }
 
-/* Footer */
+/* Footer (Ixcham ko'rinish) */
 .app-footer {
   border-top: 1px solid var(--border-subtle);
   background: #110d0a;
-  padding: 32px 24px;
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px)) 20px;
   margin-top: auto;
 }
 
@@ -2062,47 +2064,60 @@ a {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 10px 18px;
 }
 
 .footer-left {
-  max-width: 440px;
+  max-width: 620px;
+}
+
+.footer-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 3px;
 }
 
 .footer-logo {
   font-family: var(--font-heading);
-  font-size: 1.25rem;
+  font-size: 1.05rem;
   font-weight: 800;
   color: var(--primary);
-  display: block;
-  margin-bottom: 6px;
+  display: inline-block;
 }
 
 .footer-left p {
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   color: var(--cream-400);
-  line-height: 1.5;
+  line-height: 1.4;
+}
+
+.footer-seo-text {
+  font-size: 0.72rem !important;
+  color: var(--text-muted) !important;
+  margin-top: 3px;
+  line-height: 1.4 !important;
 }
 
 .footer-meta {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: 4px;
 }
 
 .ready-tag {
   background: rgba(245, 158, 11, 0.12);
   border: 1px solid rgba(245, 158, 11, 0.3);
   color: var(--primary);
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  padding: 4px 10px;
+  padding: 3px 9px;
   border-radius: var(--radius-full);
 }
 
 .copyright {
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   color: var(--text-muted);
 }
 
@@ -2291,27 +2306,88 @@ a {
   }
 
   .admin-header {
-    padding: 10px 14px !important;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px 10px !important;
+    gap: 6px !important;
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
   }
-  .admin-header nav {
+  .admin-brand-title {
+    font-size: 14px !important;
+    letter-spacing: 1px !important;
+  }
+  .admin-role-badge {
+    font-size: 9px !important;
+    padding: 2px 5px !important;
+  }
+  .admin-header-actions {
+    gap: 5px !important;
+    flex-wrap: nowrap !important;
+  }
+  .admin-btn-text-desktop,
+  .admin-tab-label-desktop,
+  .admin-server-text {
+    display: none !important;
+  }
+  .admin-btn-text-mobile,
+  .admin-tab-label-mobile {
+    display: inline !important;
+  }
+  .admin-btn-create {
+    padding: 5px 9px !important;
+    font-size: 11px !important;
+  }
+  .admin-btn-server,
+  .admin-btn-shop,
+  .admin-btn-logout {
+    padding: 5px 8px !important;
+    font-size: 12px !important;
+  }
+  .admin-header nav,
+  .admin-nav-tabs {
     order: 3;
     width: 100%;
     overflow-x: auto;
     justify-content: flex-start;
-    padding: 4px;
+    padding: 3px !important;
+    gap: 3px !important;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
   }
-  .admin-header nav::-webkit-scrollbar {
+  .admin-header nav::-webkit-scrollbar,
+  .admin-nav-tabs::-webkit-scrollbar {
     display: none;
   }
-  .admin-header nav button {
+  .admin-header nav button,
+  .admin-nav-tabs button {
     flex-shrink: 0;
-    padding: 6px 12px !important;
-    font-size: 12px !important;
+    padding: 5px 9px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap;
+  }
+  .admin-stat-bar {
+    padding: 8px 10px !important;
+    gap: 6px 10px !important;
+  }
+  .admin-stat-pills {
+    gap: 8px 12px !important;
+    flex: 1;
+    min-width: 0;
+  }
+  .admin-stat-pills > div > span:first-child,
+  .admin-stat-pills > div > div > span:first-child {
+    font-size: 9.5px !important;
+  }
+  .admin-stat-pills > div > span:last-child,
+  .admin-stat-pills > div > div > span:last-child {
+    font-size: 12.5px !important;
+  }
+  .admin-panel-create-btn {
+    display: none !important;
+  }
+  .admin-sidebar-panel,
+  .admin-detail-panel {
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
   }
 
   .admin-split-layout {
@@ -2338,7 +2414,7 @@ a {
   }
 
   .main-viewport {
-    padding: 16px 14px 90px 14px;
+    padding: 14px 12px 76px 12px;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -2433,6 +2509,22 @@ a {
   .footer-meta {
     align-items: flex-start;
   }
+  .app-footer {
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)) 14px !important;
+  }
+  .footer-content {
+    gap: 8px !important;
+  }
+  .footer-left p {
+    font-size: 0.72rem !important;
+  }
+  .footer-seo-text {
+    font-size: 0.68rem !important;
+  }
+  .ready-tag {
+    font-size: 0.68rem !important;
+    padding: 2px 8px !important;
+  }
 }
 
 /* ==========================================================
@@ -2476,12 +2568,13 @@ a {
     flex-shrink: 0;
   }
 
-  .btn-my-orders-text {
+  .btn-my-orders-text,
+  .nav-profile-phone {
     display: none !important;
   }
 
   .btn-history-text {
-    display: inline;
+    display: none !important;
   }
 
   .btn-history-nav {
@@ -2559,9 +2652,9 @@ a {
   }
 
   .price-block {
-    flex-direction: row !important;
-    justify-content: space-between !important;
-    align-items: center !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 2px !important;
     width: 100% !important;
     box-sizing: border-box !important;
   }
@@ -2749,15 +2842,23 @@ a {
   }
 }
 
+/* Desktop defaults for responsive labels */
+.admin-tab-label-mobile,
+.admin-btn-text-mobile {
+  display: none;
+}
+
 /* ==========================================================
-   Android APK & iOS IPA (Mobile Native Feel)
+   Android APK & iOS IPA (iPhone 16 Pro Safe Area & Native Feel)
    ========================================================== */
 @supports (padding-top: env(safe-area-inset-top)) {
   .navbar-container {
     padding-top: env(safe-area-inset-top);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
   .mobile-floating-cart-wrapper {
-    padding-bottom: max(14px, env(safe-area-inset-bottom));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 }
 
@@ -2787,6 +2888,11 @@ body.modal-open {
 }
 
 /* Admin panel to'liq ekran bo'lishi uchun padding va max-width ni olib tashlash */
+.admin-shell {
+  height: 100vh;
+  height: 100dvh;
+}
+
 .main-viewport.main-viewport-admin {
   max-width: 100% !important;
   width: 100% !important;

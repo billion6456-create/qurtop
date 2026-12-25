@@ -226,6 +226,21 @@ export async function sendInventoryNoteToTelegram(title, details) {
   return sendHtmlToTelegramChats(text, false);
 }
 
+// Buyurtma bekor qilinganda botga xabar yuborish
+export async function sendOrderCancelledToTelegram(order, cancelledByLabel = 'Mijoz') {
+  if (!order) return false;
+  const text =
+    `❌ <b>BUYURTMA BEKOR QILINDI (${escapeTelegramHtml(cancelledByLabel)})</b>\n` +
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `🆔 <b>ID:</b> <code>${escapeTelegramHtml(order.id || '—')}</code>\n` +
+    `🏪 <b>Do'kon:</b> ${escapeTelegramHtml(order.shopName || "Do'kon")}\n` +
+    `📞 <b>Telefon:</b> ${escapeTelegramHtml(order.phone || '—')}\n` +
+    `💰 <b>Summa (daromadga kirmaydi):</b> ${fmtMoney(order.totalSum || 0)}\n` +
+    `✍️ <b>Sabab:</b> ${escapeTelegramHtml(order.cancelReason || "Ko'rsatilmagan")}\n` +
+    `━━━━━━━━━━━━━━━━━━━━`;
+  return sendHtmlToTelegramChats(text, true);
+}
+
 // Bog'lanish formasidan kelgan murojaatni botga yuborish
 export async function sendContactMessageToTelegram({ name, phone, message }) {
   const text =
