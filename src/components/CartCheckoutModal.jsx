@@ -29,6 +29,9 @@ export default function CartCheckoutModal({
   const [comment, setComment] = useState('');
   const [location, setLocation] = useState(null);
   const [errors, setErrors] = useState({});
+  // Bot-spam himoyasi: yashirin honeypot va forma ochilgan vaqt
+  const [honeypot, setHoneypot] = useState('');
+  const [checkoutOpenedAt, setCheckoutOpenedAt] = useState(0);
 
   useEffect(() => {
     if (userProfile) {
@@ -70,6 +73,7 @@ export default function CartCheckoutModal({
       onOpenAuth();
       return;
     }
+    setCheckoutOpenedAt(Date.now());
     setStep('checkout');
   };
 
@@ -123,7 +127,9 @@ export default function CartCheckoutModal({
       debtAmount: totalSum,
       paymentMethod: "Naqd pul (Yetkazilganda)",
       paymentStatus: 'tolanmagan',   // Admin keyinchalik to'lovni belgilaydi
-      status: 'yangi'
+      status: 'yangi',
+      _hp: honeypot,
+      _formMs: checkoutOpenedAt ? Math.max(0, Date.now() - checkoutOpenedAt) : undefined
     };
 
     onSubmitOrder(newOrder);
@@ -307,6 +313,22 @@ export default function CartCheckoutModal({
 
           {step === 'checkout' && (
             <form onSubmit={handleFinishOrder} className="checkout-step-form">
+              {/* Bot-spam himoyasi uchun yashirin honeypot maydoni */}
+              <div
+                aria-hidden="true"
+                style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden' }}
+              >
+                <label htmlFor="order_company_website">Website</label>
+                <input
+                  id="order_company_website"
+                  name="website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
               <div className="checkout-banner">
                 <IconTruck size={18} />
                 <span>Buyurtma ({summaryText}) to'g'ridan-to'g'ri diller omboriga onlayn uzatiladi.</span>

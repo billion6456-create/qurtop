@@ -82,7 +82,7 @@ function syncBackendPlugin() {
               const senderId = typeof parsed.senderId === 'string' ? parsed.senderId : '';
               let existing = {};
               if (fs.existsSync(DB_FILE)) {
-                try { existing = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')); } catch {}
+                try { existing = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')); } catch { existing = {}; }
               }
               const changedKeys = [];
               const merged = { ...existing };

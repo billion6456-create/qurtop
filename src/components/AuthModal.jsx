@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { IconClose, IconPhone, IconMapPin } from './Icons';
-import { quickLoginOrRegister, checkAdminOrWorkerAuth } from '../utils/storage';
+import { quickLoginOrRegister, loginStaff } from '../utils/storage';
 
 // ─── AuthModal: Do'konchi Kirish (Ism, Market, Manzil, Kod) & Admin/Diller ──────────
 export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile, onSwitchAccount, onAdminLogin }) {
@@ -170,8 +170,8 @@ export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile,
     onClose();
   };
 
-  // ─── ADMIN VA DILLER KIRISH (Oldingidek: Login & Parol bilan) ───────────────
-  const handleAdminSubmit = (e) => {
+  // ─── ADMIN VA DILLER KIRISH (Backend Token orqali) ───────────────
+  const handleAdminSubmit = async (e) => {
     e.preventDefault();
     clearErrors();
     const cleanLogin = adminLoginInput.trim();
@@ -186,7 +186,7 @@ export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile,
       return;
     }
 
-    const authResult = checkAdminOrWorkerAuth(cleanLogin, cleanPass);
+    const authResult = await loginStaff(cleanLogin, cleanPass);
     if (authResult.ok) {
       sessionStorage.setItem('qurtop_admin_auth', '1');
       localStorage.setItem('qurtop_admin_auth', '1');
@@ -197,7 +197,7 @@ export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile,
         id: authResult.user.id || authResult.role,
         name: authResult.user.name,
         phone: authResult.user.phone || cleanLogin,
-        shopName: authResult.role === 'admin' ? 'QURTOP Boshqaruv (Admin)' : `Xodim: ${authResult.user.role || 'Diller'}`,
+        shopName: authResult.role === 'admin' ? 'OFTOB QURT Boshqaruv (Admin)' : `Xodim: ${authResult.user.role || 'Diller'}`,
         role: authResult.role,
         workerData: authResult.role === 'worker' ? authResult.user : null,
         avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${cleanLogin}`,
@@ -258,7 +258,7 @@ export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile,
             </div>
             <div>
               <div style={{ fontSize: '11px', fontWeight: '800', color: '#7dd3fc', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                🔔 QURTOP Tasdiqlash Kodi
+                🔔 OFTOB QURT Tasdiqlash Kodi
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
                 <span style={{ fontSize: '12px', color: '#cbd5e1' }}>Kodingiz:</span>
@@ -379,7 +379,7 @@ export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile,
                   {tab === 'profile' && 'Mening Profilim'}
                 </div>
                 <div style={{ fontSize: '11px', color: '#64748b', marginTop: '1px' }}>
-                  QURTOP Ulgurji Savdo Platformasi
+                  OFTOB QURT Ulgurji Savdo Platformasi
                 </div>
               </div>
             </div>

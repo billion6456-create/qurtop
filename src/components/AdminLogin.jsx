@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { checkAdminOrWorkerAuth } from '../utils/storage';
+import { loginStaff } from '../utils/storage';
 
 export default function AdminLogin({ onSuccess }) {
   const [loginInput, setLoginInput] = useState('');
@@ -8,29 +8,27 @@ export default function AdminLogin({ onSuccess }) {
   const [loading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    setTimeout(() => {
-      const authResult = checkAdminOrWorkerAuth(loginInput, password);
+    const authResult = await loginStaff(loginInput, password);
 
-      if (authResult.ok) {
-        sessionStorage.setItem('qurtop_admin_auth', '1');
-        localStorage.setItem('qurtop_admin_auth', '1');
-        sessionStorage.setItem('qurtop_user_role', authResult.role);
-        sessionStorage.setItem('qurtop_user_info', JSON.stringify(authResult.user));
-        
-        if (onSuccess) {
-          onSuccess(authResult.user);
-        }
-      } else {
-        setError(authResult.error || "❌ Login yoki parol noto'g'ri! Qayta urinib ko'ring.");
-        setPassword('');
+    if (authResult.ok) {
+      sessionStorage.setItem('qurtop_admin_auth', '1');
+      localStorage.setItem('qurtop_admin_auth', '1');
+      sessionStorage.setItem('qurtop_user_role', authResult.role);
+      sessionStorage.setItem('qurtop_user_info', JSON.stringify(authResult.user));
+
+      if (onSuccess) {
+        onSuccess(authResult.user);
       }
-      setLoading(false);
-    }, 350);
+    } else {
+      setError(authResult.error || "❌ Login yoki parol noto'g'ri! Qayta urinib ko'ring.");
+      setPassword('');
+    }
+    setLoading(false);
   };
 
   return (
@@ -38,8 +36,12 @@ export default function AdminLogin({ onSuccess }) {
       <div style={styles.card}>
         {/* Logo / Sarlavha */}
         <div style={styles.logoWrap}>
-          <div style={styles.logoCircle}>🔐</div>
-          <h1 style={styles.brand}>QURTOP</h1>
+          <img
+            src="/icon-192.png"
+            alt="Oftob Qurt"
+            style={{ width: '76px', height: '76px', borderRadius: '18px', marginBottom: '12px', boxShadow: '0 8px 20px rgba(12,29,47,0.35)' }}
+          />
+          <h1 style={styles.brand}>OFTOB QURT</h1>
           <p style={styles.subtitle}>Diller Boshqaruv Paneli</p>
         </div>
 

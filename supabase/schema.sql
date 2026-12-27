@@ -6,7 +6,7 @@ create table if not exists public.qurtop_products (
   id text primary key,
   name text not null default '',
   category text not null default 'shor',
-  stock_count integer,
+  stock_count bigint,
   discount_percent integer not null default 0,
   data jsonb not null,
   updated_at timestamptz not null default now()
@@ -74,8 +74,10 @@ alter table public.qurtop_workers enable row level security;
 alter table public.qurtop_users enable row level security;
 alter table public.qurtop_meta enable row level security;
 
--- Publishable (anon) kalit orqali ham ishlashi uchun policy'lar
--- (Render'da SUPABASE_SERVICE_ROLE_KEY / sb_secret_... qo'yilganda ularni o'chirib qo'yish mumkin)
+-- Publishable (anon) kalit orqali vaqtincha ishlash uchun policy'lar.
+-- PRODUCTION XAVFSIZLIK UCHUN: Render'da SUPABASE_SERVICE_ROLE_KEY o'rnatilgach,
+-- `supabase/rls_secure.sql` faylini SQL Editor'da ishga tushiring — u quyidagi
+-- ochiq policy'larni o'chirib, anon kalitdan barcha INSERT/UPDATE/DELETE ruxsatlarini yopadi.
 drop policy if exists "qurtop_products_all" on public.qurtop_products;
 create policy "qurtop_products_all" on public.qurtop_products for all using (true) with check (true);
 

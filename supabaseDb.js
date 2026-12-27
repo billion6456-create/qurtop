@@ -32,6 +32,86 @@ export function isSupabaseConfigured() {
   return getConfig().enabled;
 }
 
+let dbFullState = {
+  dbFull: false,
+  dbFullReason: '',
+};
+
+export function getSupabaseQuotaState() {
+  return { ...dbFullState };
+}
+
+/**
+ * Faqat haqiqiy xotira/kvota/limit/read-only xatolarini aniqlaydi.
+ * Oddiy tarmoq uzilishi, 404 yoki vaqtinchalik 5xx bilan adashtirmaydi.
+ */
+export function classifySupabaseError(statusCode, rawText = '') {
+  const status = Number(statusCode) || 0;
+  const text = String(rawText || '');
+  const lower = text.toLowerCase();
+
+  let parsedCode = '';
+  let parsedMessage = '';
+  try {
+    const obj = JSON.parse(text);
+    parsedCode = String(obj?.code || '').trim();
+    parsedMessage = `${obj?.message || ''} ${obj?.details || ''} ${obj?.hint || ''}`.toLowerCase();
+  } catch {
+    // plain text error
+  }
+
+  const combined = `${lower} ${parsedMessage}`;
+
+  // PostgreSQL disk/config/read-only SQLSTATE kodlari
+  if (parsedCode === '53100' || parsedCode === '53400' || parsedCode === '25006') {
+    return {
+      isDbFull: true,
+      reason: parsedCode === '25006'
+        ? 'Supabase bazasi read-only (faqat o‘qish) rejimiga o‘tgan.'
+        : 'Supabase xotirasi yoki konfiguratsiya limiti to‘lgan.',
+    };
+  }
+
+  if (status === 507) {
+    return { isDbFull: true, reason: 'Supabase xotira limiti to‘lgan (HTTP 507).' };
+  }
+
+  const quotaPatterns = [
+    /disk\s+full/i,
+    /no\s+space\s+left\s+on\s+device/i,
+    /could\s+not\s+extend\s+file/i,
+    /insufficient\s+storage/i,
+    /out\s+of\s+disk/i,
+    /tablespace.*full/i,
+    /database\s+size\s+limit/i,
+    /storage\s+(?:quota|limit|capacity).*?(?:exceeded|reached|full)/i,
+    /(?:exceeded|reached)\s+(?:your\s+)?(?:database|storage|project|monthly|free\s+tier)?\s*(?:quota|limit|capacity)/i,
+    /quota\s+exceeded/i,
+    /read[- ]only\s+(?:mode|transaction|database)/i,
+    /project\s+is\s+(?:in\s+)?read[- ]only/i,
+  ];
+
+  const matched = quotaPatterns.some((re) => re.test(combined));
+  if (matched) {
+    return {
+      isDbFull: true,
+      reason: 'Supabase xotira yoki yozish kvotasi limiti tugagan.',
+    };
+  }
+
+  if (status === 402) {
+    return { isDbFull: true, reason: 'Supabase tarif kvotasi tugagan (HTTP 402).' };
+  }
+
+  return { isDbFull: false, reason: '' };
+}
+
+function setQuotaErrorState(isDbFull, reason = '') {
+  dbFullState = isDbFull
+    ? { dbFull: true, dbFullReason: reason || 'Supabase bazasi to‘lgan.' }
+    : { dbFull: false, dbFullReason: '' };
+}
+
 async function sbFetch(pathWithQuery, options = {}) {
   const { url, key, enabled } = getConfig();
   if (!enabled) {
@@ -50,8 +130,18 @@ async function sbFetch(pathWithQuery, options = {}) {
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`Supabase xatosi (${res.status}): ${text || res.statusText}`);
+    const quota = classifySupabaseError(res.status, text);
+    if (quota.isDbFull) {
+      setQuotaErrorState(true, quota.reason);
+    }
+    const err = new Error(`Supabase xatosi (${res.status}): ${text || res.statusText}`);
+    err.status = res.status;
+    err.isDbFull = quota.isDbFull;
+    err.dbFullReason = quota.reason;
+    throw err;
   }
+
+  setQuotaErrorState(false, '');
 
   const contentType = res.headers.get('content-type') || '';
   if (res.status === 204 || !contentType.includes('application/json')) {
@@ -65,15 +155,23 @@ function encodeInIds(ids) {
   return encodeURIComponent(`(${escaped.join(',')})`);
 }
 
+const PG_INT_MAX = 2147483647;
+
+function toSafePgInt(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(PG_INT_MAX, Math.max(0, Math.round(n)));
+}
+
 function toProductRow(p, nowIso) {
+  const disc = Number(p.discountPercent);
   return {
     id: String(p.id),
     name: String(p.name || ''),
     category: String(p.category || 'shor'),
-    stock_count: (p.stockCount !== null && p.stockCount !== undefined && p.stockCount !== '')
-      ? Number(p.stockCount)
-      : null,
-    discount_percent: Number(p.discountPercent) || 0,
+    stock_count: toSafePgInt(p.stockCount),
+    discount_percent: Number.isFinite(disc) ? Math.min(100, Math.max(0, Math.round(disc))) : 0,
     data: p,
     updated_at: nowIso,
   };
@@ -217,11 +315,20 @@ export async function seedSupabaseIfEmpty(seedData) {
 }
 
 export async function checkSupabaseHealth() {
-  if (!isSupabaseConfigured()) return { configured: false, connected: false };
+  if (!isSupabaseConfigured()) {
+    return { configured: false, connected: false, dbFull: false, dbFullReason: '' };
+  }
   try {
     await sbFetch(`${TABLES.meta}?select=key&limit=1`);
-    return { configured: true, connected: true };
+    return { configured: true, connected: true, dbFull: false, dbFullReason: '' };
   } catch (err) {
-    return { configured: true, connected: false, error: err.message };
+    const quota = err.isDbFull ? { isDbFull: true, reason: err.dbFullReason } : classifySupabaseError(err.status, err.message);
+    return {
+      configured: true,
+      connected: Boolean(quota.isDbFull),
+      dbFull: Boolean(quota.isDbFull),
+      dbFullReason: quota.reason || '',
+      error: err.message,
+    };
   }
 }

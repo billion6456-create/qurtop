@@ -145,7 +145,7 @@ export default function LocationPicker({ location, onLocationChange, onAddressFo
             // Xato xabari
             let msg = "GPS lokatsiyani aniqlab bo'lmadi.";
             if (webErr.code === 1) {
-              msg = "Joylashuvga ruxsat berilmadi. Iltimos, telefoningiz sozlamalaridan ZorQurtop ilovasiga GPS ruxsatini bering va 'Joylashuv'ni yoqing.";
+              msg = "Joylashuvga ruxsat berilmadi. Iltimos, telefoningiz sozlamalaridan Oftob Qurt ilovasiga GPS ruxsatini bering va 'Joylashuv'ni yoqing.";
             } else if (webErr.code === 2) {
               msg = "GPS moduli o'chiq. Iltimos, telefoningizning 'Joylashuv' (Location) xizmatini yoqing.";
             } else if (webErr.code === 3) {

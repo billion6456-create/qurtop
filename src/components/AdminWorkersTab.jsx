@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { IconPlus, IconTrash, IconClose, IconPhone } from './Icons';
-import { generateWorkerLogin, ADMIN_CREDENTIALS } from '../utils/storage';
+import { generateWorkerLogin } from '../utils/storage';
 
 export default function AdminWorkersTab({ workers, onAddWorker, onDeleteWorker }) {
   const [search, setSearch] = useState('');
@@ -12,7 +12,8 @@ export default function AdminWorkersTab({ workers, onAddWorker, onDeleteWorker }
     role: 'Kuryer / Yetkazuvchi',
     phone: '+998 ',
     region: 'Toshkent shahri',
-    vehicle: 'Kuryer transporti'
+    vehicle: 'Kuryer transporti',
+    password: ''
   });
 
   const filtered = workers.filter(w => {
@@ -36,7 +37,7 @@ export default function AdminWorkersTab({ workers, onAddWorker, onDeleteWorker }
     }
 
     const autoLogin = generateWorkerLogin(newWorker.name);
-    const autoPassword = ADMIN_CREDENTIALS.password; // Admin paroli bilan bir xil: admin_qurt
+    const customPassword = (newWorker.password || '').trim();
 
     const created = {
       id: `w-${Date.now()}`,
@@ -46,7 +47,7 @@ export default function AdminWorkersTab({ workers, onAddWorker, onDeleteWorker }
       region: newWorker.region.trim() || "Toshkent shahri",
       vehicle: newWorker.vehicle.trim() || "Xizmat transporti",
       login: autoLogin,
-      password: autoPassword,
+      ...(customPassword ? { password: customPassword } : {}),
       completedCount: 0,
       joinedDate: new Date().toISOString().split('T')[0]
     };
@@ -58,7 +59,8 @@ export default function AdminWorkersTab({ workers, onAddWorker, onDeleteWorker }
       role: 'Kuryer / Yetkazuvchi',
       phone: '+998 ',
       region: 'Toshkent shahar',
-      vehicle: 'Labo'
+      vehicle: 'Labo',
+      password: ''
     });
   };
 
@@ -270,7 +272,7 @@ export default function AdminWorkersTab({ workers, onAddWorker, onDeleteWorker }
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ color: '#94a3b8' }}>🔒 Parol:</span>
                         <code style={{ color: '#fbbf24', fontWeight: '800', background: '#0f172a', padding: '2px 6px', borderRadius: '4px' }}>
-                          {worker.password || ADMIN_CREDENTIALS.password}
+                          {worker.password ? 'Maxsus parol' : 'Standart parol'}
                         </code>
                       </div>
                       <div style={{ fontSize: '9px', color: '#64748b', textAlign: 'center', marginTop: '2px' }}>
@@ -443,14 +445,22 @@ export default function AdminWorkersTab({ workers, onAddWorker, onDeleteWorker }
                 <div style={{ fontWeight: '700', color: '#38bdf8', marginBottom: '6px' }}>
                   ✨ Yangi Ishchi uchun Avtomatik Hisob:
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#94a3b8' }}>Login:</span>
                     <strong style={{ color: '#f8fafc' }}>{generateWorkerLogin(newWorker.name || 'ishchi')}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#94a3b8' }}>Parol (Admin bilan bir xil):</span>
-                    <strong style={{ color: '#fbbf24' }}>{ADMIN_CREDENTIALS.password}</strong>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', color: '#94a3b8', marginBottom: '4px' }}>
+                      Ishchi Paroli (ixtiyoriy — bo'sh qoldirilsa server standarti ishlaydi):
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Masalan: diller_2026"
+                      value={newWorker.password || ''}
+                      onChange={e => setNewWorker({ ...newWorker, password: e.target.value })}
+                      style={inputStyle}
+                    />
                   </div>
                 </div>
                 <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>

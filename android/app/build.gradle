@@ -34,7 +34,7 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
         debug {
-            // APK fayl nomi: ZorQurtop.apk (texnik ".apk" ko'rinmasin)
+            // APK fayl nomi: OftobQurt.apk (texnik ".apk" ko'rinmasin)
             applicationIdSuffix ""
             versionNameSuffix ""
         }
@@ -42,7 +42,7 @@ android {
     // APK chiqish fayl nomini o'zgartirish
     applicationVariants.all { variant ->
         variant.outputs.all {
-            outputFileName = "ZorQurtop.apk"
+            outputFileName = "OftobQurt.apk"
         }
     }
     compileOptions {

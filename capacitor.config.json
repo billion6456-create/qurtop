@@ -1,7 +1,10 @@
 {
   "appId": "uz.qurtop.app",
-  "appName": "Zo'r Qurtop",
+  "appName": "Oftob Qurt",
   "webDir": "dist",
+  "server": {
+    "cleartext": false
+  },
   "android": {
     "adjustMarginsForEdgeToEdge": true
   },

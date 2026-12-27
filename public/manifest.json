@@ -1,6 +1,6 @@
 {
-  "name": "QURTOP Ulgurji Savdo",
-  "short_name": "QURTOP",
+  "name": "OFTOB QURT Ulgurji Savdo",
+  "short_name": "Oftob Qurt",
   "description": "O'zbekistonda birinchi raqamli qurt ishlab chiqaruvchi va dillerlik platformasi",
   "start_url": "/",
   "display": "standalone",
@@ -9,15 +9,15 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "https://api.dicebear.com/7.x/bottts/svg?seed=qurtop_app",
+      "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "https://api.dicebear.com/7.x/bottts/svg?seed=qurtop_app",
+      "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

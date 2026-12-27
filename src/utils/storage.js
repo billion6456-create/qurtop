@@ -54,6 +54,112 @@ const ENV_SERVER_URL =
     : '';
 export const DEFAULT_SERVER_URL = ENV_SERVER_URL || 'https://qurtop.onrender.com';
 export const SERVER_URL_KEY = 'qurtop_custom_server_url';
+export const AUTH_TOKEN_KEY = 'qurtop_auth_token';
+export const DB_FULL_TEST_KEY = 'qurtop_db_full_test';
+
+// ─── Supabase Baza To'lganlik Holati (dbFull) ─────────────────────────────────
+let dbFullState = { dbFull: false, dbFullReason: '' };
+const dbFullListeners = new Set();
+
+export function isDbFullTestMode() {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    if (params.get('dbFullTest') === '1') return true;
+    if (localStorage.getItem(DB_FULL_TEST_KEY) === '1') return true;
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+export function getDbFullMessage(role) {
+  return role === 'admin'
+    ? 'Baza to‘lgan, yangi xotira sotib oling.'
+    : 'Supabase bazasi to‘lgan. Xayatillo Nuriddinovga xabar bering.';
+}
+
+export function getDbFullState() {
+  if (isDbFullTestMode()) {
+    return { dbFull: true, dbFullReason: 'Test rejimi: Supabase bazasi to‘lgan.' };
+  }
+  return { ...dbFullState };
+}
+
+export function subscribeToDbFull(listener) {
+  if (typeof listener !== 'function') return () => {};
+  dbFullListeners.add(listener);
+  listener(getDbFullState());
+  return () => dbFullListeners.delete(listener);
+}
+
+function updateDbFullState(nextDbFull, reason = '') {
+  const normalized = Boolean(nextDbFull);
+  const nextReason = normalized ? String(reason || 'Supabase bazasi to‘lgan.') : '';
+  if (dbFullState.dbFull !== normalized || dbFullState.dbFullReason !== nextReason) {
+    dbFullState = { dbFull: normalized, dbFullReason: nextReason };
+  }
+  const snapshot = getDbFullState();
+  for (const fn of dbFullListeners) {
+    try { fn(snapshot); } catch { /* ignore */ }
+  }
+}
+
+// ─── Staff Sessiya Tokeni (Admin / Diller) ────────────────────────────────────
+export function getAuthToken() {
+  if (typeof window === 'undefined') return '';
+  try {
+    return sessionStorage.getItem(AUTH_TOKEN_KEY) || localStorage.getItem(AUTH_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAuthToken(token) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      sessionStorage.setItem(AUTH_TOKEN_KEY, token);
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } else {
+      sessionStorage.removeItem(AUTH_TOKEN_KEY);
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function clearAuthToken() {
+  setAuthToken('');
+}
+
+export function getAuthHeaders(extra = {}) {
+  const token = getAuthToken();
+  const headers = { ...extra };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+export async function loginStaff(login, password) {
+  try {
+    const res = await fetch(getApiUrl('/api/login'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.ok && data?.token) {
+      setAuthToken(data.token);
+      return { ok: true, role: data.role, user: data.user, token: data.token };
+    }
+    return { ok: false, error: data?.error || "❌ Login yoki parol noto'g'ri!" };
+  } catch {
+    return { ok: false, error: "❌ Server bilan aloqa yo'q. Internetni tekshiring." };
+  }
+}
 
 // Server manzilini aniqlash (qo'lda kiritilgan, veb-brauzer yoki standart APK URL)
 export function getServerUrl() {
@@ -112,34 +218,128 @@ export async function checkServerConnection() {
     const timeoutId = setTimeout(() => controller.abort(), 8000);
     const res = await fetch(getApiUrl('/api/health'), { signal: controller.signal, cache: 'no-store' });
     clearTimeout(timeoutId);
-    if (res.ok) return true;
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data && typeof data.dbFull === 'boolean') {
+        updateDbFullState(data.dbFull, data.dbFullReason);
+      }
+      return true;
+    }
   } catch (e) {
     // Fallback to /api/sync-all
   }
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(getApiUrl('/api/sync-all'), { signal: controller.signal, cache: 'no-store' });
+    const res = await fetch(getApiUrl('/api/sync-all'), {
+      headers: getAuthHeaders(),
+      signal: controller.signal,
+      cache: 'no-store',
+    });
     clearTimeout(timeoutId);
-    return res.ok;
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data && typeof data.dbFull === 'boolean') {
+        updateDbFullState(data.dbFull, data.dbFullReason);
+      }
+      return true;
+    }
+    return false;
   } catch (e) {
     return false;
   }
 }
 
-// Markaziy serverga to'liq saqlash (barcha telefonlar va kompyuterlar bir xil ko'rishi uchun)
+// Markaziy serverga to'liq saqlash (Admin/Diller tokeni bilan)
 export async function pushToCentralServer(data) {
+  const token = getAuthToken();
+  if (!token) return false;
   try {
     const url = getApiUrl('/api/sync-all');
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ ...data, senderId: CLIENT_ID })
     });
+    const json = await res.json().catch(() => ({}));
+    if (json && typeof json.dbFull === 'boolean') {
+      updateDbFullState(json.dbFull, json.dbFullReason);
+    }
     return res.ok;
   } catch (e) {
     // Offline yoki tarmoq xatosi bo'lsa xavfsiz o'tadi
     return false;
+  }
+}
+
+export async function createOrderOnServer(order) {
+  try {
+    const res = await fetch(getApiUrl('/api/orders'), {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ order, senderId: CLIENT_ID }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (json && typeof json.dbFull === 'boolean') {
+      updateDbFullState(json.dbFull, json.dbFullReason);
+    }
+    if (res.ok && json?.ok) {
+      return { ok: true, order: json.order };
+    }
+    return { ok: false, dbFull: Boolean(json?.dbFull), error: json?.error || "Buyurtma saqlanmadi" };
+  } catch {
+    return { ok: false, error: "Serverga ulanib bo'lmadi" };
+  }
+}
+
+export async function cancelOrderOnServer(orderId, reason, phone = '') {
+  try {
+    const res = await fetch(getApiUrl(`/api/orders/${encodeURIComponent(orderId)}/cancel`), {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ reason, phone, senderId: CLIENT_ID }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (json && typeof json.dbFull === 'boolean') {
+      updateDbFullState(json.dbFull, json.dbFullReason);
+    }
+    if (res.ok && json?.ok) {
+      return { ok: true, order: json.order };
+    }
+    return { ok: false, dbFull: Boolean(json?.dbFull), error: json?.error || "Bekor qilishda xato" };
+  } catch {
+    return { ok: false, error: "Serverga ulanib bo'lmadi" };
+  }
+}
+
+export async function confirmOrderReceivedOnServer(orderId, phone = '') {
+  try {
+    const res = await fetch(getApiUrl(`/api/orders/${encodeURIComponent(orderId)}/confirm-received`), {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ phone, senderId: CLIENT_ID }),
+    });
+    const json = await res.json().catch(() => ({}));
+    return { ok: Boolean(res.ok && json?.ok), error: json?.error };
+  } catch {
+    return { ok: false, error: "Serverga ulanib bo'lmadi" };
+  }
+}
+
+export async function registerClientOnServer(userData) {
+  try {
+    const res = await fetch(getApiUrl('/api/users/register'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(userData),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (json && typeof json.dbFull === 'boolean') {
+      updateDbFullState(json.dbFull, json.dbFullReason);
+    }
+    return json;
+  } catch {
+    return { ok: false };
   }
 }
 
@@ -253,12 +453,21 @@ export async function syncAllCloudData(onSyncComplete) {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 12000);
-    const url = getApiUrl('/api/sync-all');
-    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    const profile = getSavedUserProfile();
+    const phoneParam = profile?.phone ? `?phone=${encodeURIComponent(profile.phone)}` : '';
+    const url = getApiUrl(`/api/sync-all${phoneParam}`);
+    const res = await fetch(url, {
+      headers: getAuthHeaders(),
+      signal: controller.signal,
+      cache: 'no-store',
+    });
     clearTimeout(timeoutId);
 
     if (res.ok) {
       const db = await res.json();
+      if (typeof db.dbFull === 'boolean') {
+        updateDbFullState(db.dbFull, db.dbFullReason);
+      }
       if (db.products && Array.isArray(db.products) && db.products.length > 0) {
         localStorage.setItem(PRODUCTS_KEY, JSON.stringify(db.products));
         if (onSyncComplete) onSyncComplete('products', db.products);
@@ -443,7 +652,7 @@ export function registerUser(userData) {
 
   const updated = [...users, newUser];
   localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(updated));
-  pushToCentralServer({ users: updated });
+  registerClientOnServer(newUser);
 
   // Global Bulutga darhol yuboramiz — boshqa barcha kompyuter va telefonlar qabul qilsin!
   fetch(CLOUD_USERS_URL, {
@@ -693,12 +902,7 @@ export function buildOrderSummaryText(items) {
   return parts.join(', ') || 'Buyurtma';
 }
 
-// ─── ADMIN VA ISHCHI KIRISH VA AUTH LOGIKASI ──────────────────────────────────
-export const ADMIN_CREDENTIALS = {
-  login: 'xayatillo_nuriddinov',
-  password: 'admin_qurt'
-};
-
+// ─── ISHCHI LOGIN GENERATSIYASI (Admin paroli frontendda saqlanmaydi) ─────────
 // Ism-familiyadan lotincha login yasash (masalan: "Ali Valiyev" -> "ali_valiyev")
 export function generateWorkerLogin(fullName) {
   if (!fullName) return 'ishchi_' + Math.floor(100 + Math.random() * 900);
@@ -721,51 +925,4 @@ export function generateWorkerLogin(fullName) {
   }
   result = result.replace(/_+/g, '_').replace(/^_+|_+$/g, '');
   return result || ('ishchi_' + Math.floor(100 + Math.random() * 900));
-}
-
-// Login va parolni tekshirish (Admin yoki Ishchi)
-export function checkAdminOrWorkerAuth(loginInput, passwordInput) {
-  const cleanLogin = (loginInput || '').trim().toLowerCase();
-  const cleanPass = (passwordInput || '').trim();
-
-  // 1. Bosh Admin tekshiruvi: login xayatillo_nuriddinov, parol admin_qurt
-  if (
-    (cleanLogin === 'xayatillo_nuriddinov' || cleanLogin === 'hayatillo_nuriddinov' || cleanLogin === 'admin_zor_qurt' || cleanLogin === 'admin') &&
-    (cleanPass === 'admin_qurt' || cleanPass === 'admin_22' || cleanPass === 'admin')
-  ) {
-    return {
-      ok: true,
-      role: 'admin',
-      user: {
-        id: 'admin_root',
-        name: 'Hayatillo Nuriddinov (Bosh Admin)',
-        login: 'xayatillo_nuriddinov',
-        role: 'admin'
-      }
-    };
-  }
-
-  // 2. Ishchi tekshiruvi:
-  const workers = getSavedWorkers();
-  const worker = workers.find(w => {
-    const wLogin = (w.login || generateWorkerLogin(w.name)).toLowerCase();
-    const wPass = w.password || 'admin_qurt';
-    return (wLogin === cleanLogin || (w.phone && w.phone.replace(/\D/g, '') === cleanLogin.replace(/\D/g, ''))) && (wPass === cleanPass);
-  });
-
-  if (worker) {
-    const safeWorker = {
-      ...worker,
-      role: 'worker',
-      login: worker.login || generateWorkerLogin(worker.name),
-      password: worker.password || 'admin_qurt'
-    };
-    return {
-      ok: true,
-      role: 'worker',
-      user: safeWorker
-    };
-  }
-
-  return { ok: false, error: "❌ Login yoki parol noto'g'ri! Iltimos, qayta urinib ko'ring." };
 }

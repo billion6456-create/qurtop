@@ -7,6 +7,7 @@ import AuthModal from './components/AuthModal';
 import MyOrdersModal from './components/MyOrdersModal';
 import OrderHistoryModal from './components/OrderHistoryModal';
 import AdminRoute from './components/AdminRoute';
+import DbFullBanner from './components/DbFullBanner';
 import { INITIAL_PRODUCTS, INITIAL_ORDERS, INITIAL_WORKERS } from './data/qurtData';
 import {
   getSavedProducts, saveProducts,
@@ -17,7 +18,9 @@ import {
   syncAllCloudData, pushToCentralServer,
   playOrderAlertSound, buildOrderSummaryText,
   deduplicateOrders,
-  formatMoney, formatTimeAgo
+  formatMoney, formatTimeAgo,
+  createOrderOnServer, cancelOrderOnServer, confirmOrderReceivedOnServer,
+  clearAuthToken, subscribeToDbFull, getDbFullState, getDbFullMessage
 } from './utils/storage';
 import { IconShoppingBag, IconClose, IconPhone } from './components/Icons';
 import { sendOrderToTelegram, sendContactMessageToTelegram, syncDataToBot, sendOrderCancelledToTelegram } from './utils/telegram';
@@ -64,7 +67,7 @@ function HaqimizPage({ workers = [], orders = [] }) {
       }}>
         <div style={{ fontSize: '64px', marginBottom: '14px' }}>🧀</div>
         <h1 style={{ fontSize: '32px', fontWeight: '900', margin: '0 0 12px', color: '#f8fafc' }}>
-          QURTOP Haqida
+          OFTOB QURT Haqida
         </h1>
         <p style={{ fontSize: '15px', color: '#94a3b8', maxWidth: '620px', margin: '0 auto', lineHeight: '1.7' }}>
           O'zbekistonning birinchi raqamli qurt distribyutorlik platformasi — Samarqand qurtini to'g'ridan-to'g'ri ishlab chiqaruvchidan do'koningiz eshigigacha yetkazamiz.
@@ -179,7 +182,7 @@ function HaqimizPage({ workers = [], orders = [] }) {
         border: '1px solid #1e293b', marginBottom: '24px'
       }}>
         <h2 style={{ fontSize: '20px', fontWeight: '800', color: '#f8fafc', margin: '0 0 20px' }}>
-          🏆 Nima uchun QURTOP?
+          🏆 Nima uchun OFTOB QURT?
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
           {[
@@ -338,18 +341,21 @@ const TELEGRAM_CONTACT_URL = 'https://t.me/Oftobqurt';
 // ─── BOG'LANISH sahifasi ─────────────────────────────────────────────────────
 function BoglanishPage() {
   const [form, setForm] = useState({ name: '', phone: '', message: '' });
+  const [honeypot, setHoneypot] = useState('');
+  const [openedAt] = useState(() => Date.now());
   const [sentInfo, setSentInfo] = useState(null);
   const [copied, setCopied] = useState(false);
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (honeypot.trim()) return;
     const name = form.name.trim();
     const phone = form.phone.trim();
     const message = form.message.trim();
     if (!name || !phone || !message) return;
 
     const combinedText = [
-      "📩 QURTOP — Yangi murojaat!",
+      "📩 OFTOB QURT — Yangi murojaat!",
       `👤 Ism: ${name}`,
       `📞 Telefon: ${phone}`,
       `💬 Xabar: ${message}`,
@@ -358,7 +364,13 @@ function BoglanishPage() {
     const tgUrl = `${TELEGRAM_CONTACT_URL}?text=${encodeURIComponent(combinedText)}`;
 
     // Bot obunachilariga ham fon rejimida yuborish
-    sendContactMessageToTelegram({ name, phone, message }).catch(() => {});
+    sendContactMessageToTelegram({
+      name,
+      phone,
+      message,
+      _hp: honeypot,
+      _formMs: Math.max(0, Date.now() - openedAt),
+    }).catch(() => {});
 
     // Telegram linkiga bitta tayyor xabar qilib yo'naltirish
     window.open(tgUrl, '_blank', 'noopener,noreferrer');
@@ -549,7 +561,10 @@ function BoglanishPage() {
               </div>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px', position: 'relative' }}>
+              <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden' }}>
+                <input type="text" name="website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={e => setHoneypot(e.target.value)} />
+              </div>
               <div>
                 <label style={frmLabel}>Ism-Familiya *</label>
                 <input
@@ -649,6 +664,11 @@ function ShopPage() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   // 📡 Internetsiz ishlamasin holati
   const [isOnline, setIsOnline] = useState(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [dbFullState, setDbFullState] = useState(() => getDbFullState());
+
+  useEffect(() => {
+    return subscribeToDbFull(setDbFullState);
+  }, []);
 
   // Bot bazasi bilan avtomatik sinxronlash
   useEffect(() => {
@@ -682,7 +702,7 @@ function ShopPage() {
     };
     const handleOffline = () => {
       setIsOnline(false);
-      showToast("❌ Internet uzildi! QURTOP faqat internet bilan ishlaydi.");
+      showToast("❌ Internet uzildi! OFTOB QURT faqat internet bilan ishlaydi.");
     };
 
     window.addEventListener('online', handleOnline);
@@ -733,7 +753,7 @@ function ShopPage() {
       clearInterval(syncInterval);
       unsubscribe();
     };
-  }, []);
+  }, [userProfile?.phone, userProfile?.role]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -770,52 +790,63 @@ function ShopPage() {
     });
   };
 
-  const handleSubmitOrder = (newOrder) => {
+  const handleSubmitOrder = async (newOrder) => {
     if (!navigator.onLine || !isOnline) {
       alert("❌ Internet aloqasi yo'q! Buyurtmani adminga yuborish uchun faol internet aloqasi kerak (Wi-Fi yoki Mobil Internetni yoqing).");
       return;
     }
-    setOrders((prev) => {
-      const existing = prev.some(o => o.id === newOrder.id);
-      const updated = existing ? prev : [newOrder, ...prev];
-      saveOrders(updated);
-      return updated;
-    });
-    // Mahsulot stokini kamaytirish (agar stockCount belgilangan bo'lsa)
-    if (Array.isArray(newOrder.items) && newOrder.items.length > 0) {
-      setProducts((prev) => {
-        const updatedProds = prev.map(p => {
-          if (p.stockCount === null || p.stockCount === undefined) return p;
-          const orderedQty = newOrder.items
-            .filter(it => it.id === p.id)
-            .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-          if (orderedQty <= 0) return p;
-          return { ...p, stockCount: Math.max(0, Number(p.stockCount) - orderedQty) };
-        });
-        saveProducts(updatedProds);
-        return updatedProds;
-      });
+    if (dbFullState.dbFull) {
+      alert(`⚠️ ${getDbFullMessage(userProfile?.role)}`);
+      return;
     }
-    broadcastNewOrder(newOrder);
-    sendOrderToTelegram(newOrder, userProfile?.role || 'client');
+    const res = await createOrderOnServer(newOrder);
+    if (!res.ok) {
+      if (res.dbFull) {
+        alert(`⚠️ ${getDbFullMessage(userProfile?.role)}`);
+      } else {
+        alert(`⚠️ ${res.error || 'Buyurtma yuborilmadi'}`);
+      }
+      return;
+    }
+    const savedOrder = res.order || newOrder;
+    setOrders((prev) => (prev.some(o => o.id === savedOrder.id) ? prev : [savedOrder, ...prev]));
+    syncAllCloudData((type, data) => {
+      if (type === 'products') setProducts(data);
+      if (type === 'orders') setOrders(deduplicateOrders(data));
+    });
+    broadcastNewOrder(savedOrder);
+    sendOrderToTelegram(savedOrder, userProfile?.role || 'client');
     playOrderAlertSound();
     setCart({});
-    showToast(`✅ Buyurtma ${newOrder.id} (${newOrder.summaryText}) rasmiy dillerga jo'natildi!`);
+    showToast(`✅ Buyurtma ${savedOrder.id} (${savedOrder.summaryText}) rasmiy dillerga jo'natildi!`);
   };
 
-  const handleConfirmReceived = (orderId) => {
-    const updated = orders.map(o => (o.id === orderId ? { ...o, status: 'yetkazildi' } : o));
-    setOrders(updated);
-    saveOrders(updated);
+  const handleConfirmReceived = async (orderId) => {
+    const res = await confirmOrderReceivedOnServer(orderId, userProfile?.phone || '');
+    if (!res.ok) {
+      showToast(`⚠️ ${res.error || 'Tasdiqlab bo‘lmadi'}`);
+      return;
+    }
+    setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'yetkazildi' } : o)));
     showToast(`🎉 Yuk qabul qilindi! Rahmat!`);
   };
 
-  const handleCancelOrder = (orderId, reason = '') => {
+  const handleCancelOrder = async (orderId, reason = '') => {
     const cleanReason = (reason || '').trim() || 'Mijoz tomonidan bekor qilindi';
     const targetOrder = orders.find(o => o.id === orderId);
     if (!targetOrder || targetOrder.status === 'bekor_qilindi') return;
 
-    const updatedOrder = {
+    const res = await cancelOrderOnServer(orderId, cleanReason, userProfile?.phone || '');
+    if (!res.ok) {
+      if (res.dbFull) {
+        alert(`⚠️ ${getDbFullMessage(userProfile?.role)}`);
+      } else {
+        showToast(`⚠️ ${res.error || 'Bekor qilib bo‘lmadi'}`);
+      }
+      return;
+    }
+
+    const updatedOrder = res.order || {
       ...targetOrder,
       status: 'bekor_qilindi',
       cancelReason: cleanReason,
@@ -823,28 +854,11 @@ function ShopPage() {
       cancelledBy: 'client'
     };
 
-    setOrders(prev => {
-      const updated = prev.map(o => (o.id === orderId ? updatedOrder : o));
-      saveOrders(updated);
-      return updated;
+    setOrders(prev => prev.map(o => (o.id === orderId ? updatedOrder : o)));
+    syncAllCloudData((type, data) => {
+      if (type === 'products') setProducts(data);
+      if (type === 'orders') setOrders(deduplicateOrders(data));
     });
-
-    // Bekor qilinganda ombor sonini tiklash
-    if (Array.isArray(targetOrder.items) && targetOrder.items.length > 0) {
-      setProducts(prev => {
-        const restored = prev.map(p => {
-          if (p.stockCount === null || p.stockCount === undefined) return p;
-          const restoreQty = targetOrder.items
-            .filter(it => (it.id && it.id === p.id) || it.name === p.name)
-            .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-          if (restoreQty <= 0) return p;
-          return { ...p, stockCount: Number(p.stockCount) + restoreQty };
-        });
-        saveProducts(restored);
-        return restored;
-      });
-    }
-
     sendOrderCancelledToTelegram(updatedOrder, 'Mijoz');
     showToast(`❌ Buyurtma bekor qilindi`);
   };
@@ -863,6 +877,11 @@ function ShopPage() {
   };
 
   const handleSwitchAccount = () => {
+    clearAuthToken();
+    sessionStorage.removeItem('qurtop_admin_auth');
+    localStorage.removeItem('qurtop_admin_auth');
+    sessionStorage.removeItem('qurtop_user_role');
+    sessionStorage.removeItem('qurtop_user_info');
     setUserProfile(null);
     saveUserProfile(null);
     showToast(`🚪 Hisobdan chiqildi`);
@@ -922,7 +941,7 @@ function ShopPage() {
             fontSize: '15px', color: '#94a3b8', maxWidth: '420px',
             lineHeight: '1.6', margin: '0 0 26px'
           }}>
-            QURTOP ulgurji ilovasi faqat faol internet orqali ishlaydi. Narxlar, yangi tovarlar va buyurtmalar adminga yetib borishi uchun iltimos Wi-Fi yoki Mobil Internetni yoqing.
+            OFTOB QURT ulgurji ilovasi faqat faol internet orqali ishlaydi. Narxlar, yangi tovarlar va buyurtmalar adminga yetib borishi uchun iltimos Wi-Fi yoki Mobil Internetni yoqing.
           </p>
           <button
             type="button"
@@ -965,6 +984,10 @@ function ShopPage() {
           onOpenHistory={() => setIsHistoryOpen(true)}
           historyCount={historyOrdersCount}
         />
+      )}
+
+      {view !== 'admin' && (
+        <DbFullBanner dbFull={dbFullState.dbFull} role={userProfile?.role || 'client'} />
       )}
 
       {/* Sahifalar: Agar foydalanuvchi hali kirmagan bo'lsa, orqa fon mutlaqo ko'rinmasin! */}
@@ -1071,16 +1094,16 @@ function ShopPage() {
           <div className="footer-content">
             <div className="footer-left">
               <div className="footer-head-row">
-                <span className="footer-logo">QURTOP</span>
-                <span className="copyright">© 2026 QURTOP</span>
+                <span className="footer-logo">OFTOB QURT</span>
+                <span className="copyright">© 2026 OFTOB QURT</span>
               </div>
               <p>O'zbekistonda birinchi raqamli qurt distribyutorlik platformasi.</p>
               <p className="footer-seo-text">
-                Qurtop Andijon — Andijon qurt ulgurji savdosi platformasi. Oftob qurt, Zo'r qurt va Xayatilo qurt mahsulotlarini Andijon hamda butun O'zbekiston bo'ylab ulgurji narxlarda buyurtma qiling.
+                Oftob Qurt (Qurtop Andijon) — Andijon qurt ulgurji savdosi platformasi. Oftob qurt, Zo'r qurt va Xayatilo qurt mahsulotlarini Andijon hamda butun O'zbekiston bo'ylab ulgurji narxlarda buyurtma qiling.
               </p>
             </div>
             <div className="footer-meta">
-              <span className="ready-tag">🏆 QURTOP — 100% Tabiiy Samarqand Qurtlari</span>
+              <span className="ready-tag">🏆 OFTOB QURT — 100% Tabiiy Samarqand Qurtlari</span>
             </div>
           </div>
         </footer>

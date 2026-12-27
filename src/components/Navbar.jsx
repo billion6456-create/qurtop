@@ -1,5 +1,6 @@
 import React from 'react';
 import { IconStore, IconShield, IconShoppingBag } from './Icons';
+import SeasonalHeaderDecor from './SeasonalHeaderDecor';
 
 export default function Navbar({
   currentView,
@@ -24,17 +25,18 @@ export default function Navbar({
 
   return (
     <header className="navbar-container">
+      <SeasonalHeaderDecor />
       <div className="navbar-inner">
         {/* Brand Logo */}
         <div className="brand-group" onClick={() => onViewChange('shop')}>
-          <div className="brand-logo-symbol">
-            <span className="logo-ball ball-1"></span>
-            <span className="logo-ball ball-2"></span>
-            <span className="logo-ball ball-3"></span>
-          </div>
+          <img
+            src="/icon-192.png"
+            alt="Oftob Qurt"
+            className="brand-logo-img"
+          />
           <div className="brand-text-block">
             <div className="brand-name">
-              QURTOP <span className="brand-edition">DISTRIBUTION</span>
+              OFTOB QURT <span className="brand-edition">DISTRIBUTION</span>
             </div>
             <span className="brand-tagline">Karopkali, Pachkali & Kiloli Qurt</span>
           </div>

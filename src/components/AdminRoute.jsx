@@ -7,13 +7,17 @@ import AdminProductsTab from './AdminProductsTab';
 import AdminCancelledTab from './AdminCancelledTab';
 import CreateOrderModal from './CreateOrderModal';
 import OrderHistoryModal from './OrderHistoryModal';
+import SeasonalHeaderDecor from './SeasonalHeaderDecor';
+import DbFullBanner from './DbFullBanner';
 import {
   getSavedOrders, saveOrders,
   getSavedProducts, saveProducts,
   getSavedWorkers, saveWorkers,
   subscribeToRealtime, syncAllCloudData, deduplicateOrders,
   playOrderAlertSound, broadcastNewOrder,
-  getServerUrl, setCustomServerUrl, checkServerConnection, DEFAULT_SERVER_URL
+  getServerUrl, setCustomServerUrl, checkServerConnection, DEFAULT_SERVER_URL,
+  getAuthToken, clearAuthToken, createOrderOnServer, cancelOrderOnServer,
+  subscribeToDbFull, getDbFullState, getDbFullMessage
 } from '../utils/storage';
 import { INITIAL_ORDERS, INITIAL_PRODUCTS, INITIAL_WORKERS } from '../data/qurtData';
 import { sendOrderToTelegram, sendInventoryNoteToTelegram, sendOrderCancelledToTelegram } from '../utils/telegram';
@@ -149,10 +153,12 @@ function ServerSettingsModal({ onClose }) {
 }
 
 export default function AdminRoute({ onBack, userProfile }) {
-  const isStaffFromProfile = userProfile?.role === 'admin' || userProfile?.role === 'worker';
+  const hasToken = Boolean(getAuthToken());
+  const isStaffFromProfile = (userProfile?.role === 'admin' || userProfile?.role === 'worker') && hasToken;
   const [isAuthed, setIsAuthed] = useState(
-    () => isStaffFromProfile || sessionStorage.getItem('qurtop_admin_auth') === '1' || localStorage.getItem('qurtop_admin_auth') === '1'
+    () => hasToken && (isStaffFromProfile || sessionStorage.getItem('qurtop_admin_auth') === '1' || localStorage.getItem('qurtop_admin_auth') === '1')
   );
+  const [dbFullState, setDbFullState] = useState(() => getDbFullState());
   const [userRole, setUserRole] = useState(
     () => (isStaffFromProfile ? userProfile.role : null) || sessionStorage.getItem('qurtop_user_role') || 'admin'
   );
@@ -195,6 +201,11 @@ export default function AdminRoute({ onBack, userProfile }) {
       if (type === 'workers') setWorkers(data);
     });
   }, [serverVersion]);
+
+  // ─── Supabase dbFull holatini kuzatish ───
+  useEffect(() => {
+    return subscribeToDbFull(setDbFullState);
+  }, []);
 
   // ─── Server ulanish holatini tekshirish ───
   useEffect(() => {
@@ -249,9 +260,25 @@ export default function AdminRoute({ onBack, userProfile }) {
   }, [isAuthed, serverVersion]);
 
   // ─── Buyurtmalar amallari ───
-  const handleUpdateOrderStatus = (orderId, newStatus, cancelReason = '') => {
+  const handleUpdateOrderStatus = async (orderId, newStatus, cancelReason = '') => {
     const target = orders.find(o => o.id === orderId);
     const isTransitionToCancelled = newStatus === 'bekor_qilindi' && target && target.status !== 'bekor_qilindi';
+
+    if (isTransitionToCancelled) {
+      if (dbFullState.dbFull) {
+        alert(`⚠️ ${getDbFullMessage(userRole)}`);
+      }
+      const res = await cancelOrderOnServer(orderId, cancelReason || 'Admin tomonidan bekor qilindi');
+      if (res.ok && res.order) {
+        setOrders(prev => prev.map(o => (o.id === orderId ? res.order : o)));
+        syncAllCloudData((type, data) => {
+          if (type === 'orders') setOrders(deduplicateOrders(data));
+          if (type === 'products') setProducts(data);
+        });
+        return;
+      }
+    }
+
     const updated = orders.map((o) => {
       if (o.id === orderId) {
         return {
@@ -268,21 +295,6 @@ export default function AdminRoute({ onBack, userProfile }) {
     });
     setOrders(updated);
     saveOrders(updated);
-
-    if (isTransitionToCancelled && Array.isArray(target.items) && target.items.length > 0) {
-      const restoredProds = products.map(p => {
-        if (p.stockCount === null || p.stockCount === undefined) return p;
-        const restoreQty = target.items
-          .filter(it => (it.id && it.id === p.id) || it.name === p.name)
-          .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-        if (restoreQty <= 0) return p;
-        return { ...p, stockCount: Number(p.stockCount) + restoreQty };
-      });
-      setProducts(restoredProds);
-      saveProducts(restoredProds);
-      const cancelledOrder = updated.find(o => o.id === orderId);
-      sendOrderCancelledToTelegram(cancelledOrder, userRole === 'worker' ? 'Diller' : 'Admin');
-    }
   };
 
   const handleUpdateOrderPayment = (orderId, paymentData) => {
@@ -368,33 +380,38 @@ export default function AdminRoute({ onBack, userProfile }) {
   };
 
   // ─── Yangi Zakaz Urib Ketish (Admin va Ishchi) ───
-  const handleCreateOrder = (newOrder) => {
+  const handleCreateOrder = async (newOrder) => {
+    if (dbFullState.dbFull) {
+      alert(`⚠️ ${getDbFullMessage(userRole)}`);
+      return;
+    }
     const enrichedOrder = {
       ...newOrder,
       createdByRole: newOrder.createdByRole || userRole || 'admin',
       createdByName: newOrder.createdByName || currentUser?.name || (userRole === 'worker' ? 'Diller' : 'Admin'),
     };
-    const updated = [enrichedOrder, ...orders];
-    setOrders(updated);
-    saveOrders(updated);
-    if (Array.isArray(enrichedOrder.items) && enrichedOrder.items.length > 0) {
-      const updatedProds = products.map(p => {
-        if (p.stockCount === null || p.stockCount === undefined) return p;
-        const orderedQty = enrichedOrder.items
-          .filter(it => it.id === p.id)
-          .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-        if (orderedQty <= 0) return p;
-        return { ...p, stockCount: Math.max(0, Number(p.stockCount) - orderedQty) };
-      });
-      setProducts(updatedProds);
-      saveProducts(updatedProds);
+    const res = await createOrderOnServer(enrichedOrder);
+    if (!res.ok) {
+      if (res.dbFull) {
+        alert(`⚠️ ${getDbFullMessage(userRole)}`);
+      } else {
+        alert(`⚠️ ${res.error || 'Buyurtma saqlanmadi'}`);
+      }
+      return;
     }
-    broadcastNewOrder(enrichedOrder);
-    sendOrderToTelegram(enrichedOrder, userRole);
+    const savedOrder = res.order || enrichedOrder;
+    setOrders(prev => (prev.some(o => o.id === savedOrder.id) ? prev : [savedOrder, ...prev]));
+    syncAllCloudData((type, data) => {
+      if (type === 'orders') setOrders(deduplicateOrders(data));
+      if (type === 'products') setProducts(data);
+    });
+    broadcastNewOrder(savedOrder);
+    sendOrderToTelegram(savedOrder, userRole);
     playOrderAlertSound();
   };
 
   const handleLogout = () => {
+    clearAuthToken();
     sessionStorage.removeItem('qurtop_admin_auth');
     localStorage.removeItem('qurtop_admin_auth');
     sessionStorage.removeItem('qurtop_user_role');
@@ -420,8 +437,10 @@ export default function AdminRoute({ onBack, userProfile }) {
 
   return (
     <div className="admin-shell" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#020617', overflow: 'hidden' }}>
-      {/* ── Admin Navbar — QURTOP ADMIN Logo + Center Tavbarlar + Actions ── */}
+      {/* ── Admin Navbar — OFTOB QURT ADMIN Logo + Center Tavbarlar + Actions ── */}
       <header className="admin-header" style={{
+        position: 'relative',
+        overflow: 'hidden',
         background: '#0f172a',
         borderBottom: '1px solid #1e293b',
         padding: '8px 16px',
@@ -434,20 +453,28 @@ export default function AdminRoute({ onBack, userProfile }) {
         boxShadow: '0 4px 20px rgba(0,0,0,0.4)',
         flexShrink: 0
       }}>
-        {/* Chap tomon: QURTOP ADMIN logotipi */}
+        <SeasonalHeaderDecor compact />
+        {/* Chap tomon: OFTOB QURT ADMIN logotipi */}
         <div
           className="admin-brand"
           onClick={() => setActiveTab('zakazlar')}
           style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', userSelect: 'none' }}
         >
-          <div className="admin-brand-dots" style={{ display: 'flex', gap: '3px', alignItems: 'center' }}>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#f59e0b', display: 'inline-block', boxShadow: '0 0 8px #f59e0b80' }}></span>
-            <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#ef4444', display: 'inline-block', boxShadow: '0 0 8px #ef444480' }}></span>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#3b82f6', display: 'inline-block', boxShadow: '0 0 8px #3b82f680' }}></span>
-          </div>
+          <img
+            src="/icon-192.png"
+            alt="Oftob Qurt"
+            style={{
+              width: '28px',
+              height: '28px',
+              borderRadius: '8px',
+              objectFit: 'cover',
+              border: '1px solid rgba(245, 158, 11, 0.45)',
+              flexShrink: 0
+            }}
+          />
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span className="admin-brand-title" style={{ color: '#f8fafc', fontWeight: '900', letterSpacing: '1.5px', fontSize: '16px' }}>
-              QURTOP
+              OFTOB QURT
             </span>
             <span className="admin-role-badge" style={{
               background: userRole === 'worker' ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
@@ -785,6 +812,8 @@ export default function AdminRoute({ onBack, userProfile }) {
           </button>
         </div>
       </header>
+
+      <DbFullBanner dbFull={dbFullState.dbFull} role={userRole} compact />
 
       {/* ─── Server Sozlamalari Modal ─── */}
       {showServerSettings && (

@@ -151,10 +151,17 @@ a {
   position: sticky;
   top: 0;
   z-index: 999;
-  background: rgba(20, 16, 12, 0.88);
+  overflow: hidden;
+  background: rgba(20, 16, 12, 0.9);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.navbar-container > *:not(.seasonal-header-decor),
+.admin-header > *:not(.seasonal-header-decor) {
+  position: relative;
+  z-index: 1;
 }
 
 .navbar-inner {
@@ -186,6 +193,16 @@ a {
   justify-content: center;
   position: relative;
   box-shadow: 0 4px 14px rgba(217, 119, 6, 0.4);
+}
+
+.brand-logo-img {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  box-shadow: 0 4px 14px rgba(12, 29, 47, 0.45);
+  flex-shrink: 0;
 }
 
 .logo-ball {
@@ -2558,9 +2575,11 @@ a {
     white-space: nowrap;
   }
 
-  .brand-logo-symbol {
-    width: 26px;
-    height: 26px;
+  .brand-logo-symbol,
+  .brand-logo-img {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
   }
 
   .nav-right-actions {
@@ -2898,4 +2917,192 @@ body.modal-open {
   width: 100% !important;
   padding: 0 !important;
   margin: 0 !important;
+}
+
+/* ==========================================================
+   Mavsumiy Header Bezagi (GPU transform / opacity only)
+   ========================================================== */
+.seasonal-header-decor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.seasonal-top-hairline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+
+.seasonal-bottom-svg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 18px;
+  display: block;
+}
+
+.seasonal-corner-svg {
+  position: absolute;
+  bottom: 0;
+  width: 108px;
+  height: 48px;
+  pointer-events: none;
+}
+.seasonal-corner-left {
+  left: 0;
+}
+.seasonal-corner-right {
+  right: 0;
+}
+
+.seasonal-garland {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  right: 0;
+  height: 10px;
+}
+
+.seasonal-bulb {
+  position: absolute;
+  top: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  animation: seasonalBulbPulse 2.6s ease-in-out infinite;
+}
+
+.seasonal-snowflake {
+  position: absolute;
+  top: -10px;
+  border-radius: 50%;
+  will-change: transform, opacity;
+  animation: seasonalSnowFall linear infinite;
+}
+
+.seasonal-petal {
+  position: absolute;
+  top: -14px;
+  will-change: transform, opacity;
+  animation: seasonalPetalDrift ease-in-out infinite;
+}
+
+.seasonal-leaf {
+  position: absolute;
+  top: -16px;
+  will-change: transform, opacity;
+  animation: seasonalLeafFall linear infinite;
+}
+
+.seasonal-sun-orb {
+  position: absolute;
+  top: -36px;
+  right: 8%;
+  width: 220px;
+  height: 110px;
+  border-radius: 50%;
+}
+
+.seasonal-sun-shimmer {
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  will-change: transform, opacity;
+  animation: seasonalSunSweep 9s ease-in-out infinite;
+}
+
+@keyframes seasonalSnowFall {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.78;
+  }
+  85% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(14px, 76px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonalPetalDrift {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(14px, 38px, 0) rotate(42deg);
+  }
+  100% {
+    transform: translate3d(-10px, 78px, 0) rotate(95deg);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonalLeafFall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.8;
+  }
+  55% {
+    transform: translate3d(-14px, 40px, 0) rotate(130deg);
+  }
+  100% {
+    transform: translate3d(12px, 80px, 0) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonalSunSweep {
+  0%, 100% {
+    transform: translate3d(-60%, 0, 0);
+    opacity: 0.15;
+  }
+  50% {
+    transform: translate3d(190%, 0, 0);
+    opacity: 0.55;
+  }
+}
+
+@keyframes seasonalBulbPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-header-decor *,
+  .seasonal-snowflake,
+  .seasonal-petal,
+  .seasonal-leaf,
+  .seasonal-sun-shimmer,
+  .seasonal-bulb {
+    animation: none !important;
+    transition: none !important;
+  }
+  .seasonal-snowflake,
+  .seasonal-petal,
+  .seasonal-leaf {
+    display: none !important;
+  }
 }
