@@ -5,6 +5,7 @@ import AdminReportsTab from './AdminReportsTab';
 import AdminWorkersTab from './AdminWorkersTab';
 import AdminProductsTab from './AdminProductsTab';
 import AdminCancelledTab from './AdminCancelledTab';
+import AdminClientsTab from './AdminClientsTab';
 import CreateOrderModal from './CreateOrderModal';
 import OrderHistoryModal from './OrderHistoryModal';
 import SeasonalHeaderDecor from './SeasonalHeaderDecor';
@@ -13,6 +14,7 @@ import {
   getSavedOrders, saveOrders,
   getSavedProducts, saveProducts,
   getSavedWorkers, saveWorkers,
+  getRegisteredUsers,
   subscribeToRealtime, syncAllCloudData, deduplicateOrders,
   playOrderAlertSound, broadcastNewOrder,
   getServerUrl, setCustomServerUrl, checkServerConnection, DEFAULT_SERVER_URL,
@@ -180,6 +182,25 @@ export default function AdminRoute({ onBack, userProfile }) {
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState(() => getSavedProducts(INITIAL_PRODUCTS));
   const [workers, setWorkers] = useState(() => getSavedWorkers(INITIAL_WORKERS));
+  const [users, setUsers] = useState(() => getRegisteredUsers());
+
+  const handleUserSaved = (savedUser) => {
+    if (!savedUser) return;
+    setUsers((prev) => {
+      const cleanDigits = String(savedUser.phone || '').replace(/\D/g, '').slice(-9);
+      const idx = prev.findIndex((u) => {
+        const uDigits = String(u.phone || '').replace(/\D/g, '').slice(-9);
+        return (savedUser.id && u.id === savedUser.id) || (cleanDigits.length >= 9 && uDigits === cleanDigits);
+      });
+      const next = idx >= 0
+        ? prev.map((u, i) => (i === idx ? { ...u, ...savedUser } : u))
+        : [savedUser, ...prev];
+      try {
+        localStorage.setItem('qurtop_registered_users_v1', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Agar userProfile admin yoki worker bo'lsa, qayta login so'ramaslik
   useEffect(() => {
@@ -199,6 +220,7 @@ export default function AdminRoute({ onBack, userProfile }) {
       if (type === 'orders') setOrders(deduplicateOrders(data));
       if (type === 'products') setProducts(data);
       if (type === 'workers') setWorkers(data);
+      if (type === 'users') setUsers(data);
     });
   }, [serverVersion]);
 
@@ -206,6 +228,13 @@ export default function AdminRoute({ onBack, userProfile }) {
   useEffect(() => {
     return subscribeToDbFull(setDbFullState);
   }, []);
+
+  useEffect(() => {
+    if (showServerSettings) {
+      document.body.classList.add('modal-open');
+      return () => document.body.classList.remove('modal-open');
+    }
+  }, [showServerSettings]);
 
   // ─── Server ulanish holatini tekshirish ───
   useEffect(() => {
@@ -226,6 +255,7 @@ export default function AdminRoute({ onBack, userProfile }) {
       if (type === 'orders') setOrders(deduplicateOrders(data));
       if (type === 'products') setProducts(data);
       if (type === 'workers') setWorkers(data);
+      if (type === 'users') setUsers(data);
     };
 
     // Markaziy bazadagi barcha buyurtmalar va mahsulotlarni sinxronlash
@@ -244,6 +274,8 @@ export default function AdminRoute({ onBack, userProfile }) {
         setProducts(msg.payload);
       } else if (msg.type === 'WORKERS_UPDATED') {
         setWorkers(msg.payload);
+      } else if (msg.type === 'USERS_UPDATED') {
+        setUsers(msg.payload);
       }
     }, applySyncedData);
 
@@ -670,7 +702,41 @@ export default function AdminRoute({ onBack, userProfile }) {
               </span>
             </button>
           )}
-          {/* 5. Bekor qilingan buyurtmalar alohida bo'limi (Ham Admin, ham Diller uchun) */}
+          {/* 5. Mijozlar tabi — Faqat Admin uchun */}
+          {userRole === 'admin' && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('mijozlar')}
+              style={{
+                background: activeTab === 'mijozlar' ? '#1d4ed8' : 'transparent',
+                color: activeTab === 'mijozlar' ? '#ffffff' : '#93c5fd',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '6px 12px',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                transition: 'all 0.15s'
+              }}
+            >
+              <span>👥</span>
+              <span>Mijozlar</span>
+              <span style={{
+                background: activeTab === 'mijozlar' ? '#1e40af' : '#1e293b',
+                color: activeTab === 'mijozlar' ? '#bfdbfe' : '#64748b',
+                fontSize: '10px',
+                fontWeight: '700',
+                padding: '2px 5px',
+                borderRadius: '99px'
+              }}>
+                {users.length}
+              </span>
+            </button>
+          )}
+          {/* 6. Bekor qilingan buyurtmalar alohida bo'limi (Ham Admin, ham Diller uchun) */}
           <button
             type="button"
             onClick={() => setActiveTab('bekor')}
@@ -829,6 +895,7 @@ export default function AdminRoute({ onBack, userProfile }) {
                 if (type === 'orders') setOrders(deduplicateOrders(data));
                 if (type === 'products') setProducts(data);
                 if (type === 'workers') setWorkers(data);
+                if (type === 'users') setUsers(data);
               });
             }
           }}
@@ -876,6 +943,15 @@ export default function AdminRoute({ onBack, userProfile }) {
           />
         )}
 
+        {/* 👥 Mijozlar bo'limi */}
+        {activeTab === 'mijozlar' && userRole === 'admin' && (
+          <AdminClientsTab
+            users={users}
+            orders={orders}
+            onUserSaved={handleUserSaved}
+          />
+        )}
+
         {/* ❌ Bekor qilingan buyurtmalar (alohida bo'lim, daromadga qo'shilmaydi) */}
         {activeTab === 'bekor' && (
           <AdminCancelledTab orders={orders} />
@@ -888,6 +964,8 @@ export default function AdminRoute({ onBack, userProfile }) {
         onClose={() => setIsCreateOrderOpen(false)}
         products={products}
         workers={workers}
+        users={users}
+        onUserSaved={handleUserSaved}
         currentRole={userRole}
         currentUser={currentUser}
         onCreateOrder={handleCreateOrder}

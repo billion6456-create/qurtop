@@ -623,9 +623,10 @@ export function registerUser(userData) {
     if (userData.name && userData.name.trim()) exists.name = userData.name.trim();
     if (userData.shopName && userData.shopName.trim()) exists.shopName = userData.shopName.trim();
     if (userData.address && userData.address.trim()) exists.address = userData.address.trim();
+    if (userData.location && userData.location.lat && userData.location.lng) exists.location = userData.location;
     if (userData.password) exists.password = userData.password;
     localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(users));
-    pushToCentralServer({ users });
+    registerClientOnServer(exists);
 
     // Bulutga ham yangilash yuboriladi
     fetch(CLOUD_USERS_URL, {
@@ -643,6 +644,7 @@ export function registerUser(userData) {
     name: defaultName,
     shopName: defaultShop,
     address: userData.address || '',
+    location: userData.location || null,
     password: userData.password || '',
     googleEmail: userData.googleEmail || '',
     avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${phone}`,

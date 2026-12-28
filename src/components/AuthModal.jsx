@@ -11,6 +11,14 @@ export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile,
   const [fullName, setFullName] = useState(() => localStorage.getItem('qurtop_saved_name') || '');
   const [marketName, setMarketName] = useState(() => localStorage.getItem('qurtop_saved_shop') || '');
   const [address, setAddress] = useState(() => localStorage.getItem('qurtop_saved_address') || '');
+  const [location, setLocation] = useState(() => {
+    try {
+      const raw = localStorage.getItem('qurtop_saved_location');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [phone, setPhone] = useState(() => localStorage.getItem('qurtop_saved_phone') || '+998 ');
 
   // Tasdiqlash kodi
@@ -146,6 +154,7 @@ export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile,
       name: cleanName,
       shopName: cleanMarket,
       address: cleanAddress,
+      location: location || null,
       type: 'jismoniy'
     });
 
@@ -153,12 +162,16 @@ export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile,
     localStorage.setItem('qurtop_saved_shop', cleanMarket);
     localStorage.setItem('qurtop_saved_address', cleanAddress);
     localStorage.setItem('qurtop_saved_phone', cleanPhone);
+    if (location && location.lat && location.lng) {
+      localStorage.setItem('qurtop_saved_location', JSON.stringify(location));
+    }
 
     const profile = {
       ...savedUser,
       name: cleanName,
       shopName: cleanMarket,
       address: cleanAddress,
+      location: location || savedUser?.location || null,
       phone: cleanPhone,
       role: 'client',
       lastLogin: new Date().toISOString()
@@ -344,15 +357,16 @@ export default function AuthModal({ isOpen, onClose, userProfile, onSaveProfile,
             background: '#0f172a',
             border: '1.5px solid #1e293b',
             borderRadius: '22px',
-            width: '100%',
-            maxWidth: '460px',
-            margin: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            boxShadow: '0 25px 60px rgba(0,0,0,0.9)',
-            color: '#f8fafc',
-            flexShrink: 0,
-            overflow: 'hidden'
+          width: '100%',
+          maxWidth: '460px',
+          maxHeight: '92dvh',
+          margin: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          boxShadow: '0 25px 60px rgba(0,0,0,0.9)',
+          color: '#f8fafc',
+          overflowY: 'auto',
+          WebkitOverflowScrolling: 'touch'
           }}
           onClick={e => e.stopPropagation()}
         >

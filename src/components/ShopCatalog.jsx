@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { IconShoppingBag, IconPlus, IconMinus, IconSparkles } from './Icons';
 import { formatMoney } from '../utils/storage';
+import ProductDetailModal from './ProductDetailModal';
 
 export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuantity, onOpenCart, userProfile }) {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [openedProduct, setOpenedProduct] = useState(null);
   
   // Har bir mahsulot uchun tanlangan format (karopka, pachka yoki kg)
   const [selectedUnits, setSelectedUnits] = useState(() => {
@@ -32,14 +34,23 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
     });
   };
 
-  const categories = [
-    { id: 'all', label: 'Barcha Qurtlar' },
-    { id: 'karopka', label: '📦 Karopkali (Qutilar)' },
-    { id: 'pachka', label: '🛍️ Pachkali (Bloklar)' },
-    { id: 'kg', label: '⚖️ Kiloli (Vesovoy)' },
-    { id: 'dudlangan', label: 'Dudlangan' },
-    { id: 'achchiq', label: 'Achchiq & Spicy' }
+  const baseCategories = [
+    { id: 'all', label: 'Barcha Qurtlar' }
   ];
+
+  // Har bir qo'shilgan mahsulot nomi avtomatik ravishda kategoriyalar qatoriga qo'shiladi
+  const productNameCategories = [];
+  const seenNames = new Set();
+  for (const p of products) {
+    const cleanName = (p.name || '').trim();
+    if (!cleanName) continue;
+    const key = cleanName.toLowerCase();
+    if (seenNames.has(key)) continue;
+    seenNames.add(key);
+    productNameCategories.push({ id: `name:${key}`, label: cleanName });
+  }
+
+  const categories = [...baseCategories, ...productNameCategories];
 
   const handleUnitChange = (productId, unitType, minOrder) => {
     setSelectedUnits(prev => ({ ...prev, [productId]: unitType }));
@@ -55,12 +66,15 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
       matchesCat = p.packageOptions?.some(opt => opt.type === 'pachka');
     } else if (selectedCategory === 'kg') {
       matchesCat = p.packageOptions?.some(opt => opt.type === 'kg');
+    } else if (selectedCategory.startsWith('name:')) {
+      const targetName = selectedCategory.slice(5);
+      matchesCat = (p.name || '').trim().toLowerCase() === targetName;
     } else if (selectedCategory !== 'all') {
       matchesCat = p.category === selectedCategory;
     }
 
-    const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          p.description.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = (p.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          (p.description || '').toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCat && matchesSearch;
   });
 
@@ -163,8 +177,21 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
 
           return (
             <div key={product.id} className="product-card" style={{ position: 'relative' }}>
-              {/* Product Visual Header */}
-              <div className="product-visual" style={{ background: `linear-gradient(135deg, ${product.color}22 0%, #1e1810 100%)`, position: 'relative', overflow: 'hidden' }}>
+              {/* Product Visual Header (bosilganda mahsulot ichiga kiradi) */}
+              <div
+                className="product-visual product-card-clickable"
+                role="button"
+                tabIndex={0}
+                onClick={() => setOpenedProduct(product)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setOpenedProduct(product);
+                  }
+                }}
+                style={{ background: `linear-gradient(135deg, ${product.color}22 0%, #1e1810 100%)`, position: 'relative', overflow: 'hidden' }}
+                title={`${product.name} — batafsil ko'rish`}
+              >
                 {/* Mahsulot rasmi (to'liq egallaydi) yoki 3D Stylized vector qurt graphic */}
                 {product.image ? (
                   <>
@@ -259,10 +286,27 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
                 <div className="product-rating-row">
                   <span className="rating-star">★ {product.rating}</span>
                   <span className="rating-orders">({product.ordersCount} do'kon olgan)</span>
+                  <button
+                    type="button"
+                    className="product-detail-link"
+                    onClick={() => setOpenedProduct(product)}
+                  >
+                    Batafsil →
+                  </button>
                 </div>
 
-                <h3 className="product-title">{product.name}</h3>
-                <p className="product-desc">{product.description}</p>
+                <h3
+                  className="product-title product-card-clickable"
+                  onClick={() => setOpenedProduct(product)}
+                >
+                  {product.name}
+                </h3>
+                <p
+                  className="product-desc product-card-clickable"
+                  onClick={() => setOpenedProduct(product)}
+                >
+                  {product.description}
+                </p>
 
                 {/* Packaging Format Selector (Karopka / Pachka / Kiloli) */}
                 <div className="format-selector-section">
@@ -388,11 +432,31 @@ export default function ShopCatalog({ products, cart, onAddToCart, onUpdateQuant
 
       {filteredProducts.length === 0 && (
         <div className="no-products-state">
-          <p>Ushbu bo'limda mahsulot topilmadi.</p>
-          <button className="btn-secondary" onClick={() => { setSelectedCategory('all'); setSearchQuery(''); }}>
-            Barcha qurtlarni ko'rsatish
-          </button>
+          {products.length === 0 ? (
+            <p>Hozircha katalogda mahsulot yo'q. Tez orada yangi mahsulotlar qo'shiladi.</p>
+          ) : (
+            <>
+              <p>Ushbu bo'limda mahsulot topilmadi.</p>
+              <button className="btn-secondary" onClick={() => { setSelectedCategory('all'); setSearchQuery(''); }}>
+                Barcha qurtlarni ko'rsatish
+              </button>
+            </>
+          )}
         </div>
+      )}
+
+      {openedProduct && (
+        <ProductDetailModal
+          product={openedProduct}
+          initialUnitType={selectedUnits[openedProduct.id]}
+          cart={cart}
+          onAddToCart={onAddToCart}
+          onUpdateQuantity={onUpdateQuantity}
+          onOpenCart={onOpenCart}
+          onSelectUnit={handleUnitChange}
+          onClose={() => setOpenedProduct(null)}
+          userProfile={userProfile}
+        />
       )}
     </div>
   );

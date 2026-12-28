@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { IconClose, IconPhone, IconMapPin, IconPlus, IconTrash } from './Icons';
 import LocationPicker from './LocationPicker';
-import { formatMoney } from '../utils/storage';
+import { formatMoney, registerClientOnServer } from '../utils/storage';
 import { INITIAL_PRODUCTS } from '../data/qurtData';
 
 export default function CreateOrderModal({
@@ -9,11 +9,24 @@ export default function CreateOrderModal({
   onClose,
   products = [],
   workers = [],
+  users = [],
+  onUserSaved,
   currentRole = 'admin',
   currentUser = null,
   onCreateOrder
 }) {
   const productList = (products && products.length > 0) ? products : INITIAL_PRODUCTS;
+  const [clientSearch, setClientSearch] = useState('');
+  const [selectedClientLabel, setSelectedClientLabel] = useState('');
+  const [showAddClientBox, setShowAddClientBox] = useState(false);
+  const [newClientName, setNewClientName] = useState('');
+  const [newClientShop, setNewClientShop] = useState('');
+  const [newClientPhone, setNewClientPhone] = useState('+998 ');
+  const [newClientAddress, setNewClientAddress] = useState('');
+  const [newClientLocation, setNewClientLocation] = useState(null);
+  const [savingNewClient, setSavingNewClient] = useState(false);
+  const [newClientError, setNewClientError] = useState('');
+
   const [shopName, setShopName] = useState('');
   const [contactPerson, setContactPerson] = useState('');
   const [phone, setPhone] = useState('+998 ');
@@ -29,7 +42,78 @@ export default function CreateOrderModal({
   const [selectedItems, setSelectedItems] = useState([]);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (isOpen) {
+      document.body.classList.add('modal-open');
+      return () => document.body.classList.remove('modal-open');
+    }
+  }, [isOpen]);
+
+  const filteredSavedUsers = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return users.slice(0, 6);
+    return users
+      .filter((u) =>
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.shopName || '').toLowerCase().includes(q) ||
+        (u.phone || '').toLowerCase().includes(q) ||
+        (u.address || '').toLowerCase().includes(q)
+      )
+      .slice(0, 10);
+  }, [users, clientSearch]);
+
   if (!isOpen) return null;
+
+  const handleSelectSavedUser = (u) => {
+    setShopName(u.shopName || '');
+    setContactPerson(u.name || '');
+    setPhone(u.phone || '+998 ');
+    setAddress(u.address || '');
+    setLocation(u.location || null);
+    setSelectedClientLabel(`${u.shopName || "Do'kon"} (${u.name || 'Mijoz'})`);
+    setClientSearch('');
+    setShowAddClientBox(false);
+  };
+
+  const handleSaveInlineClient = async () => {
+    setNewClientError('');
+    const digits = newClientPhone.replace(/\D/g, '');
+    if (!newClientName.trim()) {
+      setNewClientError('Ism va familiyani kiriting');
+      return;
+    }
+    if (!newClientShop.trim()) {
+      setNewClientError("Do'kon nomini kiriting");
+      return;
+    }
+    if (digits.length < 9) {
+      setNewClientError("Telefon raqamini to'liq kiriting");
+      return;
+    }
+
+    setSavingNewClient(true);
+    const res = await registerClientOnServer({
+      name: newClientName.trim(),
+      shopName: newClientShop.trim(),
+      phone: newClientPhone.trim(),
+      address: newClientAddress.trim(),
+      location: newClientLocation || null,
+    });
+    setSavingNewClient(false);
+
+    if (res?.ok && res.user) {
+      if (onUserSaved) onUserSaved(res.user);
+      handleSelectSavedUser(res.user);
+      setNewClientName('');
+      setNewClientShop('');
+      setNewClientPhone('+998 ');
+      setNewClientAddress('');
+      setNewClientLocation(null);
+      setShowAddClientBox(false);
+    } else {
+      setNewClientError(res?.error || "Mijozni saqlashda xatolik yuz berdi");
+    }
+  };
 
   // Mahsulot qo'shish (belgilangan narx chiqmaydi — admin qo'lda kiritadi)
   const handleAddItem = (product, pkg) => {
@@ -166,11 +250,7 @@ export default function CreateOrderModal({
       contactPerson: contactPerson.trim() || shopName.trim(),
       phone: phone.trim(),
       address: address.trim() || (location?.addressText ? location.addressText : "Do'konga yetkazish"),
-      location: location || {
-        lat: 41.31108,
-        lng: 69.24056,
-        source: "Qo'lda kiritilgan"
-      },
+      location: location && location.lat && location.lng ? location : null,
       notes: notes.trim(),
       items: selectedItems.map(item => {
         const unitPrice = Number(item.price) || 0;
@@ -278,6 +358,208 @@ export default function CreateOrderModal({
               ⚠️ {error}
             </div>
           )}
+
+          {/* Saqlangan mijozlardan qidirish yoki yangi mijoz qo'shish */}
+          <div style={{
+            background: '#020617',
+            border: '1px solid #1e293b',
+            borderRadius: '12px',
+            padding: '12px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <span style={{ fontSize: '13px', fontWeight: '800', color: '#38bdf8' }}>
+                🔍 Saqlangan Mijozni Qidirish ({users.length} ta)
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAddClientBox((v) => !v)}
+                style={{
+                  background: showAddClientBox ? '#334155' : 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '6px 12px',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
+              >
+                {showAddClientBox ? '✕ Yopish' : '+ Yangi Mijoz Qo\'shish'}
+              </button>
+            </div>
+
+            {selectedClientLabel && (
+              <div style={{
+                background: 'rgba(16, 185, 129, 0.14)',
+                border: '1px solid #10b981',
+                color: '#6ee7b7',
+                borderRadius: '8px',
+                padding: '6px 10px',
+                fontSize: '12px',
+                fontWeight: '700',
+              }}>
+                ✅ Tanlangan mijoz: {selectedClientLabel}
+              </div>
+            )}
+
+            <input
+              type="text"
+              value={clientSearch}
+              onChange={(e) => setClientSearch(e.target.value)}
+              placeholder="Ism, do'kon nomi yoki telefon raqami bilan qidiring..."
+              style={inputStyle}
+            />
+
+            {(clientSearch.trim().length > 0 || filteredSavedUsers.length > 0) && !showAddClientBox && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '170px', overflowY: 'auto' }}>
+                {filteredSavedUsers.length === 0 ? (
+                  <div style={{
+                    fontSize: '12px',
+                    color: '#94a3b8',
+                    padding: '8px',
+                    background: '#0f172a',
+                    borderRadius: '8px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                  }}>
+                    <span>Bunday mijoz topilmadi.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewClientName(clientSearch.trim());
+                        setShowAddClientBox(true);
+                      }}
+                      style={{
+                        background: '#10b981',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: '6px',
+                        padding: '5px 10px',
+                        fontSize: '11px',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      + Shu yerdan qo'shish
+                    </button>
+                  </div>
+                ) : (
+                  filteredSavedUsers.map((u) => (
+                    <button
+                      key={u.id || u.phone}
+                      type="button"
+                      onClick={() => handleSelectSavedUser(u)}
+                      style={{
+                        textAlign: 'left',
+                        background: '#0f172a',
+                        border: '1px solid #334155',
+                        borderRadius: '8px',
+                        padding: '8px 10px',
+                        color: '#f8fafc',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '8px',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: '13px', fontWeight: '700' }}>
+                          {u.shopName || "Do'kon"} — <span style={{ color: '#38bdf8' }}>{u.name || 'Mijoz'}</span>
+                        </div>
+                        <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                          📞 {u.phone} {u.address ? `• 🏠 ${u.address}` : ''}
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: u.location?.lat ? '#34d399' : '#64748b' }}>
+                        {u.location?.lat ? '📍 GPS' : 'Tanlash →'}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* Inline Yangi Mijoz Qo'shish formasi */}
+            {showAddClientBox && (
+              <div style={{
+                background: '#0f172a',
+                border: '1px solid #2563eb',
+                borderRadius: '10px',
+                padding: '12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}>
+                <div style={{ fontSize: '13px', fontWeight: '800', color: '#93c5fd' }}>
+                  ➕ Yangi Mijozni Bazaga Saqlash
+                </div>
+                {newClientError && (
+                  <div style={{ fontSize: '12px', color: '#fca5a5', background: 'rgba(239,68,68,0.15)', padding: '6px 8px', borderRadius: '6px' }}>
+                    {newClientError}
+                  </div>
+                )}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
+                  <input
+                    type="text"
+                    placeholder="Ism va Familiya *"
+                    value={newClientName}
+                    onChange={(e) => setNewClientName(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Do'kon / Market Nomi *"
+                    value={newClientShop}
+                    onChange={(e) => setNewClientShop(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    type="tel"
+                    placeholder="Telefon raqam *"
+                    value={newClientPhone}
+                    onChange={(e) => setNewClientPhone(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Qo'lda yozilgan manzil"
+                    value={newClientAddress}
+                    onChange={(e) => setNewClientAddress(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+                <LocationPicker
+                  location={newClientLocation}
+                  onLocationChange={setNewClientLocation}
+                  address={newClientAddress}
+                  onAddressChange={setNewClientAddress}
+                />
+                <button
+                  type="button"
+                  disabled={savingNewClient}
+                  onClick={handleSaveInlineClient}
+                  style={{
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '9px 14px',
+                    fontSize: '13px',
+                    fontWeight: '800',
+                    cursor: savingNewClient ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {savingNewClient ? 'Saqlanmoqda...' : '💾 Mijozni Saqlash va Tanlash'}
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Do'kon va Mijoz ma'lumotlari */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>

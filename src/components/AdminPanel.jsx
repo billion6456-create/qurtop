@@ -1,8 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   IconPhone, IconMapPin, IconClock, IconExternalLink, IconBell, IconClose, IconTrash
 } from './Icons';
 import { formatMoney, formatTimeAgo, playOrderAlertSound } from '../utils/storage';
+import { calculateDistanceKm, formatDistanceKm, getYandexRouteUrl, getGoogleRouteUrl, getCurrentGpsPosition } from '../utils/geo';
 
 const STATUS_CONFIG = {
   yangi:            { label: 'Yangi',                      color: '#f59e0b', bg: '#fef3c7', icon: '🟡' },
@@ -113,7 +114,7 @@ function OrderListItem({ order, isSelected, onClick }) {
 }
 
 /* ─── O'ng panel: to'liq detail ─────────────────────────────────────── */
-function OrderDetail({ order, ordersCount = 0, onStatusChange, onPaymentUpdate, onDelete, onMapOpen, onBackToList }) {
+function OrderDetail({ order, ordersCount = 0, onStatusChange, onPaymentUpdate, onDelete, onMapOpen, onBackToList, driverLocation }) {
   const [isAddPaymentOpen, setIsAddPaymentOpen] = useState(false);
   const [addPaymentAmountInput, setAddPaymentAmountInput] = useState('');
   const [isCancelOpen, setIsCancelOpen] = useState(false);
@@ -575,19 +576,26 @@ function OrderDetail({ order, ordersCount = 0, onStatusChange, onPaymentUpdate, 
           <span style={{ fontSize: '13px', color: '#cbd5e1' }}>{order.address}</span>
         </div>
         {hasLocation ? (
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
-            <button
-              onClick={() => onMapOpen(order)}
-              style={mapBtn('#1e3a5f', '#60a5fa')}
-            >🗺️ Xaritada Ko'rish</button>
-            <a href={`https://yandex.com/maps/?pt=${lng},${lat}&z=17&l=map`}
-              target="_blank" rel="noopener noreferrer" style={mapBtn('#1a1a2e', '#a78bfa')}>
-              Yandex <IconExternalLink size={11} />
-            </a>
-            <a href={`https://www.google.com/maps?q=${lat},${lng}`}
-              target="_blank" rel="noopener noreferrer" style={mapBtn('#1a2e1a', '#4ade80')}>
-              Google <IconExternalLink size={11} />
-            </a>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+            {driverLocation && (
+              <div style={{ fontSize: '12px', fontWeight: '700', color: '#fbbf24' }}>
+                🛣️ Yo'nalish masofasi: {formatDistanceKm(calculateDistanceKm(driverLocation.lat, driverLocation.lng, lat, lng))}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                onClick={() => onMapOpen(order)}
+                style={mapBtn('#1e3a5f', '#60a5fa')}
+              >🗺️ Xaritada Ko'rish</button>
+              <a href={getYandexRouteUrl(lat, lng, driverLocation?.lat, driverLocation?.lng)}
+                target="_blank" rel="noopener noreferrer" style={mapBtn('#1a1a2e', '#a78bfa')}>
+                🧭 Yo'nalish (Yandex) <IconExternalLink size={11} />
+              </a>
+              <a href={getGoogleRouteUrl(lat, lng, driverLocation?.lat, driverLocation?.lng)}
+                target="_blank" rel="noopener noreferrer" style={mapBtn('#1a2e1a', '#4ade80')}>
+                🧭 Yo'nalish (Google) <IconExternalLink size={11} />
+              </a>
+            </div>
           </div>
         ) : (
           <span style={{ fontSize: '12px', color: '#64748b' }}>GPS koordinatasi yo'q</span>
@@ -871,6 +879,20 @@ export default function AdminPanel({
   const [selectedId, setSelectedId] = useState(null);
   const [mapOrder, setMapOrder] = useState(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [driverLocation, setDriverLocation] = useState(null);
+
+  useEffect(() => {
+    getCurrentGpsPosition().then((pos) => {
+      if (pos) setDriverLocation(pos);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (mapOrder) {
+      document.body.classList.add('modal-open');
+      return () => document.body.classList.remove('modal-open');
+    }
+  }, [mapOrder]);
 
   /* Filtrlangan ro'yxat (takrorlanmas ID bilan) */
   const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -1145,6 +1167,7 @@ export default function AdminPanel({
             onPaymentUpdate={onUpdateOrderPayment}
             onMapOpen={setMapOrder}
             onBackToList={() => setSelectedId(null)}
+            driverLocation={driverLocation}
           />
         </div>
       </div>
@@ -1187,16 +1210,21 @@ export default function AdminPanel({
               frameBorder="0" scrolling="no"
               src={`https://www.openstreetmap.org/export/embed.html?bbox=${mapOrder.location.lng - 0.008}%2C${mapOrder.location.lat - 0.005}%2C${mapOrder.location.lng + 0.008}%2C${mapOrder.location.lat + 0.005}&layer=mapnik&marker=${mapOrder.location.lat}%2C${mapOrder.location.lng}`}
             />
-            <div style={{ padding: '12px 18px', display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-              <a href={`https://yandex.com/maps/?pt=${mapOrder.location.lng},${mapOrder.location.lat}&z=17`}
+            <div style={{ padding: '12px 18px', display: 'flex', gap: '10px', justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
+              {driverLocation && (
+                <span style={{ marginRight: 'auto', fontSize: '13px', fontWeight: '800', color: '#fbbf24' }}>
+                  🛣️ Masofa: {formatDistanceKm(calculateDistanceKm(driverLocation.lat, driverLocation.lng, mapOrder.location.lat, mapOrder.location.lng))}
+                </span>
+              )}
+              <a href={getYandexRouteUrl(mapOrder.location.lat, mapOrder.location.lng, driverLocation?.lat, driverLocation?.lng)}
                 target="_blank" rel="noopener noreferrer"
                 style={mapBtn('#1a1a3e', '#a78bfa')}>
-                🚗 Yandex Navigator
+                🧭 Yo'nalish (Yandex)
               </a>
-              <a href={`https://www.google.com/maps?q=${mapOrder.location.lat},${mapOrder.location.lng}`}
+              <a href={getGoogleRouteUrl(mapOrder.location.lat, mapOrder.location.lng, driverLocation?.lat, driverLocation?.lng)}
                 target="_blank" rel="noopener noreferrer"
                 style={mapBtn('#1a2e1a', '#4ade80')}>
-                Google Maps
+                🧭 Yo'nalish (Google)
               </a>
             </div>
           </div>

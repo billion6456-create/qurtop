@@ -8,13 +8,7 @@ const ENV_BOT_WEBHOOK_URL =
 
 function getLocalBotBaseUrl() {
   if (ENV_BOT_WEBHOOK_URL) return ENV_BOT_WEBHOOK_URL;
-  if (typeof window === 'undefined') return '';
-  const isNativeCapacitor = Boolean(window.Capacitor?.isNativePlatform?.());
-  const isLocalBrowser =
-    !isNativeCapacitor &&
-    window.location.protocol === 'http:' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-  return isLocalBrowser ? 'http://localhost:8765' : '';
+  return '';
 }
 
 // Zakazni Telegramga yuborish (/api/orders avtomatik yuboradi; dev lokal bot bo'lsa unga ham uzatadi)

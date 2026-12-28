@@ -302,11 +302,11 @@ export default function AdminProductsTab({ products, onAddProduct, onDeleteProdu
   const [stockProduct, setStockProduct] = useState(null);        // stok qo'shish
 
   useEffect(() => {
-    if (isAddModalOpen) {
+    if (isAddModalOpen || editingProduct || stockProduct) {
       document.body.classList.add('modal-open');
       return () => document.body.classList.remove('modal-open');
     }
-  }, [isAddModalOpen]);
+  }, [isAddModalOpen, editingProduct, stockProduct]);
 
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);

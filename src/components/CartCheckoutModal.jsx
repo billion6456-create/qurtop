@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { IconClose, IconShoppingBag, IconPlus, IconMinus, IconCheck, IconTruck } from './Icons';
 import LocationPicker from './LocationPicker';
-import { formatMoney, buildOrderSummaryText } from '../utils/storage';
+import { formatMoney, buildOrderSummaryText, registerClientOnServer } from '../utils/storage';
 
 export default function CartCheckoutModal({
   cart,
@@ -25,9 +25,9 @@ export default function CartCheckoutModal({
   const [shopName, setShopName] = useState(userProfile?.shopName || '');
   const [contactPerson, setContactPerson] = useState(userProfile?.name || '');
   const [phone, setPhone] = useState(userProfile?.phone || '+998 ');
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(userProfile?.address || '');
   const [comment, setComment] = useState('');
-  const [location, setLocation] = useState(null);
+  const [location, setLocation] = useState(userProfile?.location || null);
   const [errors, setErrors] = useState({});
   // Bot-spam himoyasi: yashirin honeypot va forma ochilgan vaqt
   const [honeypot, setHoneypot] = useState('');
@@ -105,12 +105,7 @@ export default function CartCheckoutModal({
       address,
       comment,
       userEmail: userProfile?.email || '',
-      location: location || {
-        lat: 41.31108,
-        lng: 69.24056,
-        accuracy: null,
-        source: "Qo'lda kiritilgan manzil"
-      },
+      location: location && location.lat && location.lng ? location : null,
       items: cartItems.map(item => ({
         id: item.product.id,
         name: item.product.name,
@@ -133,6 +128,15 @@ export default function CartCheckoutModal({
     };
 
     onSubmitOrder(newOrder);
+    if (phone && phone.replace(/\D/g, '').length >= 9) {
+      registerClientOnServer({
+        phone,
+        name: contactPerson,
+        shopName,
+        address,
+        location: newOrder.location,
+      });
+    }
     setCreatedOrder(newOrder);
     setStep('success');
   };

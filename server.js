@@ -393,17 +393,20 @@ async function notifyOrderCancelled(order, actorLabel) {
 // ─── Buyurtma va Ma'lumot Validatsiyasi ─────────────────────────────────────
 function sanitizeLocation(loc) {
   if (!loc || typeof loc !== 'object') {
-    return { lat: 41.31108, lng: 69.24056, source: "Qo'lda kiritilgan" };
+    return null;
   }
   const lat = Number(loc.lat);
   const lng = Number(loc.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return null;
+  }
   return {
-    lat: Number.isFinite(lat) && lat >= -90 && lat <= 90 ? lat : 41.31108,
-    lng: Number.isFinite(lng) && lng >= -180 && lng <= 180 ? lng : 69.24056,
+    lat,
+    lng,
     accuracy: Number.isFinite(Number(loc.accuracy)) ? Number(loc.accuracy) : null,
     address: loc.address ? sanitizeText(loc.address, 250) : undefined,
     addressText: loc.addressText ? sanitizeText(loc.addressText, 250) : undefined,
-    source: sanitizeText(loc.source || "Qo'lda kiritilgan", 80),
+    source: sanitizeText(loc.source || "GPS Joylashuv", 80),
   };
 }
 
@@ -640,7 +643,7 @@ function stripSensitiveData(db, staffUser, clientPhone) {
     };
   });
 
-  const safeUsers = isAdmin
+  const safeUsers = isStaff
     ? (db.users || []).map(({ password: _pwd, ...rest }) => rest)
     : [];
 
@@ -922,12 +925,39 @@ app.post('/api/orders', writeLimiter, async (req, res) => {
           return { ...p, stockCount: Math.max(0, Number(p.stockCount) - orderedQty) };
         });
 
+        const nextUsers = Array.isArray(existing.users) ? [...existing.users] : [];
+        const orderPhoneDigits = digitsOnly(normalizedOrder.phone);
+        if (orderPhoneDigits.length >= 9) {
+          const uIdx = nextUsers.findIndex((u) => phonesMatch(u.phone, normalizedOrder.phone));
+          if (uIdx >= 0) {
+            nextUsers[uIdx] = {
+              ...nextUsers[uIdx],
+              name: normalizedOrder.contactPerson || nextUsers[uIdx].name,
+              shopName: normalizedOrder.shopName || nextUsers[uIdx].shopName,
+              address: normalizedOrder.address || nextUsers[uIdx].address,
+              location: normalizedOrder.location || nextUsers[uIdx].location || null,
+            };
+          } else {
+            nextUsers.push({
+              id: `usr-${Date.now()}`,
+              phone: normalizedOrder.phone,
+              name: normalizedOrder.contactPerson || 'Mijoz',
+              shopName: normalizedOrder.shopName || "Do'kon",
+              address: normalizedOrder.address || '',
+              location: normalizedOrder.location || null,
+              avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(normalizedOrder.phone)}`,
+              createdAt: new Date().toISOString(),
+            });
+          }
+        }
+
         const merged = {
           ...existing,
           orders: nextOrders,
           products: nextProducts,
+          users: nextUsers,
         };
-        const updatedAt = await persistChanges({ orders: nextOrders, products: nextProducts }, merged);
+        const updatedAt = await persistChanges({ orders: nextOrders, products: nextProducts, users: nextUsers }, merged);
         resolve({ order: normalizedOrder, updatedAt });
       }).catch(reject);
     });
@@ -935,7 +965,7 @@ app.post('/api/orders', writeLimiter, async (req, res) => {
     broadcastDbSync({
       type: 'DB_SYNCED',
       senderId,
-      keys: ['orders', 'products'],
+      keys: ['orders', 'products', 'users'],
       updatedAt: result.updatedAt,
     });
     notifyOrderCreated(result.order).catch(() => {});
@@ -1103,6 +1133,7 @@ app.post('/api/users/register', authLimiter, async (req, res) => {
     const name = sanitizeText(req.body?.name || 'Mijoz', 100);
     const shopName = sanitizeText(req.body?.shopName || "Do'kon", 120);
     const address = sanitizeText(req.body?.address || '', 240);
+    const location = sanitizeLocation(req.body?.location);
 
     const saved = await new Promise((resolve, reject) => {
       writeChain = writeChain.then(async () => {
@@ -1116,6 +1147,7 @@ app.post('/api/users/register', authLimiter, async (req, res) => {
             name: name || users[idx].name,
             shopName: shopName || users[idx].shopName,
             address: address || users[idx].address,
+            location: location || users[idx].location || null,
           };
           users[idx] = userObj;
         } else {
@@ -1125,6 +1157,7 @@ app.post('/api/users/register', authLimiter, async (req, res) => {
             name,
             shopName,
             address,
+            location: location || null,
             avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(phone)}`,
             createdAt: new Date().toISOString(),
           };
@@ -1135,6 +1168,12 @@ app.post('/api/users/register', authLimiter, async (req, res) => {
         const { password: _pwd, ...safeUser } = userObj;
         resolve({ user: safeUser, updatedAt });
       }).catch(reject);
+    });
+
+    broadcastDbSync({
+      type: 'DB_SYNCED',
+      keys: ['users'],
+      updatedAt: saved.updatedAt,
     });
 
     return res.json({ ok: true, user: saved.user, updatedAt: saved.updatedAt });

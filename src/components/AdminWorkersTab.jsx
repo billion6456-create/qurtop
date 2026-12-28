@@ -1,10 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { IconPlus, IconTrash, IconClose, IconPhone } from './Icons';
 import { generateWorkerLogin } from '../utils/storage';
 
 export default function AdminWorkersTab({ workers, onAddWorker, onDeleteWorker }) {
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (isModalOpen) {
+      document.body.classList.add('modal-open');
+      return () => document.body.classList.remove('modal-open');
+    }
+  }, [isModalOpen]);
 
   // Yangi kuryer formasi
   const [newWorker, setNewWorker] = useState({

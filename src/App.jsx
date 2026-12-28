@@ -419,9 +419,9 @@ function BoglanishPage() {
             {
               icon: '📱',
               label: 'Telefon',
-              value: '+998 91 611 24 58',
+              value: '+998 33 808 37 37',
               sub: 'Ish vaqti: 24/7',
-              href: 'tel:+998916112458'
+              href: 'tel:+998338083737'
             },
             {
               icon: '💬',
